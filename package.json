@@ -4,5 +4,8 @@
   "description": "Precificador — 100% Cloudflare (Pages + Functions + PostgreSQL via Hyperdrive)",
   "dependencies": {
     "postgres": "^3.4.4"
+  },
+  "scripts": {
+    "test": "node --test tests/reforma/motor.test.js tests/reforma/dados.test.js"
   }
 }

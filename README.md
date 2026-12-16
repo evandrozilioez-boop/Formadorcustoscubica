@@ -8,6 +8,10 @@ Solução inteira na Cloudflare, com **PostgreSQL de verdade**:
 
 O mesmo app já fala com esta API (`/api/auth/login` e `/api/state`), então nada muda no frontend.
 
+## Precificação Reforma
+
+Tabela B2B com IBS/CBS (transição 2026–2033): veja [docs/PRECIFICACAO-REFORMA.md](docs/PRECIFICACAO-REFORMA.md). Testes: `npm test`.
+
 ## Estrutura
 
 ```

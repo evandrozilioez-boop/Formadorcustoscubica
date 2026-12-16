@@ -166,6 +166,32 @@ tbody tr:hover{background:var(--surface-2)}
 .molde-sep>td{background:var(--amber-bg);color:var(--amber);font-weight:800;font-size:11.5px;letter-spacing:.6px;padding:5px 10px!important;border-top:2px solid var(--amber)}
 .molde-tag{font-weight:800;letter-spacing:.5px}
 .print-only{display:none}
+/* Precificação Reforma */
+.rf-top{position:sticky;top:var(--topbar-h,0px);z-index:30;margin-bottom:14px}
+.rf-grade{max-height:72vh;overflow:auto}
+.rf-tab{width:100%;border-collapse:collapse}
+.rf-tab thead th{position:sticky;top:0;background:var(--surface);z-index:2;white-space:nowrap}
+.rf-tab td.num,.rf-mini td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rf-grupo td{background:var(--surface-2);cursor:pointer}
+.rf-linha{cursor:pointer}.rf-linha:hover>td{background:var(--primary-weak)}
+.rf-sel>td{background:var(--primary-weak)!important}
+.rf-ed{width:104px;text-align:right;padding:4px 6px!important;background:rgba(241,196,15,.12);border-color:rgba(212,168,0,.55)}
+.rf-herdado{color:var(--muted)!important;font-style:italic}
+.rf-pend>td{background:rgba(232,163,23,.09)}.rf-erro>td{background:rgba(214,48,49,.08)}
+.rf-abaixo{color:var(--red);font-weight:800}
+.rf-inativa>td{opacity:.45}
+.rf-ck{width:30px;text-align:center}
+.rf-mini{width:100%}.rf-mini td{padding:3px 6px;font-size:12.5px}
+.rf-pol{width:100%;table-layout:fixed}.rf-pol th{font-size:12px}.rf-pol td{vertical-align:top;font-size:12.5px;padding:8px}
+.rf-escolhida{background:var(--primary-weak);outline:2px solid var(--primary)}
+.rf-msg-erro{color:var(--red);font-size:12.5px;background:var(--red-bg);padding:8px 10px;border-radius:8px}
+.rf-msg-pend{color:var(--amber);background:var(--amber-bg);padding:8px 10px;border-radius:8px;font-size:12.5px}
+.rf-matriz th,.rf-matriz td{padding:4px}.rf-mat{width:150px;text-align:right}
+.rf-linha-ed{display:flex;gap:6px;margin:4px 0;align-items:center}.rf-linha-ed .inp{flex:1;min-width:0}.rf-linha-ed .btn{flex:0 0 auto}
+.rf-tab .tag{white-space:nowrap}.rf-tab td{white-space:nowrap}.rf-mat-nivel,.rf-mat-nivel>td{background:var(--surface-2)}
+.rf-massa{border:2px solid var(--primary);margin-bottom:14px}
+.rf-memoria{margin-bottom:14px;border:2px solid var(--primary)}
+@media(max-width:760px){.rf-top{position:static}.rf-top .field{min-width:0!important;flex:1 1 45%}.rf-grade{max-height:none}.rf-tab td,.rf-tab th{padding:6px 5px!important;font-size:12px}}
 /* Aprovação da Engenharia: alterações pendentes em vermelho */
 /* Desenvolvimento vê as próprias alterações pendentes em AMARELO (PCP/Admin veem em vermelho) */
 html.eng-dev td[data-aprov]{background:rgba(241,196,15,.38)!important;box-shadow:inset 0 0 0 2px #d4a800!important}
@@ -287,6 +313,7 @@ html.print-vert body{page:madpage}
       <div class="sep">Análise</div>
       <button data-view="tabelapreco"><span class="ico">🏷️</span> Tabela de Preço</button>
       <button data-view="comercial"><span class="ico">🤝</span> Tabela Comercial</button>
+      <button data-view="reforma"><span class="ico">⚖️</span> Precificação Reforma</button>
       <button data-view="relatorios"><span class="ico">▦</span> Relatórios</button>
       <div class="sep">Sistema</div>
       <button data-view="config"><span class="ico">⚙</span> Configurações</button>
@@ -317,6 +344,10 @@ html.print-vert body{page:madpage}
 <div id="menuOverlay" onclick="closeMenu()"></div>
 <div id="modalRoot"></div>
 
+<script src="vendor/decimal.js"></script>
+<script src="reforma/motor.js"></script>
+<script src="reforma/dados.js"></script>
+<script src="reforma/tela.js"></script>
 <script>
 /* ============================================================
    PRECIFICADOR INDUSTRIAL — Método da Margem de Contribuição
@@ -351,6 +382,7 @@ function ensureDBDefaults(){
   DB.menuPerms=DB.menuPerms||defaultMenuPerms();
   DB.perfis=DB.perfis||defaultPerfis();
   DB.usuarios=DB.usuarios||defaultUsuarios();
+  if(typeof rfGarantir==='function') rfGarantir(); // Precificação Reforma: perfil fiscal da planilha e configuração
   // cria uma única vez o perfil "Consulta" (somente leitura); se o admin excluir, não volta
   if(!DB.perfilConsulta){ if(!DB.perfis.some(pf=>pf.key==='consulta')) DB.perfis.push({key:'consulta',nome:'Consulta',admin:false,editar:false});
     if(!DB.menuPerms.consulta) DB.menuPerms.consulta=consultaMenuPerms(); DB.perfilConsulta=true; }
@@ -455,8 +487,8 @@ function journalAgora(){ if(!cloudBase || somenteConsulta()) return; gravarJourn
 let cloudState={connected:false, timer:null, dirty:false, pushing:false, since:0, updatedAt:null, pollTimer:null, applying:false, lastPushAt:0, erro:false, falhas:0, bloqueadoAte:0};
 /* ---- Merge por registro (vários usuários ao mesmo tempo sem perder dados) ---- */
 // Coleções (listas) sincronizadas por chave de registro, e campos "avulsos" (último a salvar vence).
-const MERGE_KEYS={ produtos:'id', engenharias:'id', materiais:'id', markups:'id', fretes:'id', descontos:'id', usuarios:'id', perfis:'key', tabelasPreco:'id', historico:'id' };
-const MERGE_SCALARS=['perfilConsulta','empresa','taxes','desp','comissao','margemAlvo','margemMin','margem','margemExtra','markupAtivo','menuPerms','tpCfg','tabelaComercial','precosTabela'];
+const MERGE_KEYS={ produtos:'id', engenharias:'id', materiais:'id', markups:'id', fretes:'id', descontos:'id', usuarios:'id', perfis:'key', tabelasPreco:'id', reformaModelos:'id', reformaPerfis:'id', reformaTabelas:'id', historico:'id' };
+const MERGE_SCALARS=['reformaCfg','perfilConsulta','empresa','taxes','desp','comissao','margemAlvo','margemMin','margem','margemExtra','markupAtivo','menuPerms','tpCfg','tabelaComercial','precosTabela'];
 let cloudBase=null; // cópia do último estado em sincronia com o banco (referência para calcular o que mudou)
 function snap(o){ try{ return JSON.parse(JSON.stringify(o)); }catch(e){ return {}; } }
 function setBase(){ cloudBase=snap(DB); }
@@ -939,6 +971,7 @@ const VIEW_META = {
   impostos:['Markup','Cadastre markups (impostos, comissão, despesas e margem) para análises diferentes'],
   tabelapreco:['Tabela de Preço','Preços por produto (tamanho × tecido) · markup e frete'],
   comercial:['Tabela Comercial','Preços importados (congelados) · trabalhe com descontos'],
+  reforma:['Precificação Reforma','Tabela B2B com IBS/CBS · transição 2026–2033 · cenário atual × futuro'],
   frete:['Frete','Cadastro de fretes (CIF/FOB) e percentuais'],
   engenharia:['Engenharia','Ficha técnica por blocos · impressão por folha'],
   relatorios:['Relatórios','Análises e exportação (Excel · PDF · CSV)'],
@@ -967,7 +1000,7 @@ function render(){
   if(!SESSION){return;}
   ajustarTopbarH();
   c.innerHTML = ({dashboard:viewDashboard, calc:viewCalc, simulador:viewSimulador,
-    produtos:viewProdutos, materiaprima:viewMateriaPrima, engenharia:viewEngenharia, impostos:viewImpostos, frete:viewFrete, tabelapreco:viewTabelaPreco, comercial:viewComercial, relatorios:viewRelatorios, config:viewConfig, backup:viewBackup}[currentView])();
+    produtos:viewProdutos, materiaprima:viewMateriaPrima, engenharia:viewEngenharia, impostos:viewImpostos, frete:viewFrete, tabelapreco:viewTabelaPreco, comercial:viewComercial, reforma:(typeof viewReforma==='function'?viewReforma:()=>`<div class="card"><div class="bd">Não foi possível carregar a Precificação Reforma (motor de cálculo). Atualize a página (F5).</div></div>`), relatorios:viewRelatorios, config:viewConfig, backup:viewBackup}[currentView])();
   if(currentView==='calc') initCalc();
   if(currentView==='simulador') initSim();
   travarConsulta(c);
@@ -3270,7 +3303,8 @@ function somenteConsulta(){ return !!SESSION && !can('editar'); }
 function podeEditarEm(db){ if(!SESSION) return false; if(SESSION.admin) return true;
   const pf=((db&&db.perfis)||[]).find(p=>p.key===SESSION.role); return !!(pf && (pf.admin||pf.editar)); }
 // Ações que apenas navegam, filtram, simulam, imprimem ou exportam: continuam liberadas.
-const RO_OK=new Set(['el','if','nav','filterProd','mpFilter','calFilter','calcRerender','setCalcMode','toggleDet','repTab','tpSet','comSet','simRun','simFromProduct',
+const RO_OK=new Set(['rfAba','rfBuscar','rfFiltro','rfExpandir','rfToggleGrupo','rfDet','rfSel','rfSelGrupo','rfSelTodas','rfSelLimpar','rfExportar','rfBaixarModelo','rfAbrirTabela','rfFecharTabela','rfEditarModelo','rfSetCfg','event.stopPropagation','render',
+  'el','if','nav','filterProd','mpFilter','calFilter','calcRerender','setCalcMode','toggleDet','repTab','tpSet','comSet','simRun','simFromProduct',
   'engSelId','engSelGroup','engMarcarTodos','engPrintBloco','engPrintTodos','engPrintSelecionados','window.print','exportTabelaPrecoXlsx','exportExcel','exportComercialXlsx','exportCSV',
   'backupGerar','baixarModeloMP','closeModal']);
 function roPermitido(c){
@@ -3295,7 +3329,7 @@ function currentPerfil(){ return DB.perfis.find(pf=>pf.key===SESSION.role); }
 function can(p){ if(SESSION&&SESSION.admin) return true; const pf=currentPerfil(); if(!pf) return false; if(pf.admin) return true; if(p==='impostos') return false; if(p==='relatorios') return true; return !!pf.editar; }
 
 /* ---------- Controle de menus por perfil ---------- */
-const MENU_LIST=[['dashboard','Dashboard'],['calc','Precificação'],['simulador','Simulador'],['produtos','Produtos'],['materiaprima','Matéria-Prima'],['engenharia','Engenharia'],['impostos','Markup'],['frete','Frete'],['tabelapreco','Tabela de Preço'],['comercial','Tabela Comercial'],['relatorios','Relatórios'],['config','Configurações'],['backup','Backup']];
+const MENU_LIST=[['dashboard','Dashboard'],['calc','Precificação'],['simulador','Simulador'],['produtos','Produtos'],['materiaprima','Matéria-Prima'],['engenharia','Engenharia'],['impostos','Markup'],['frete','Frete'],['tabelapreco','Tabela de Preço'],['comercial','Tabela Comercial'],['reforma','Precificação Reforma'],['relatorios','Relatórios'],['config','Configurações'],['backup','Backup']];
 function defaultMenuPerms(){return {
   gestor:{dashboard:true,calc:true,simulador:true,produtos:true,materiaprima:true,engenharia:true,impostos:false,frete:true,tabelapreco:true,relatorios:true,config:false},
   vendedor:{dashboard:true,calc:true,simulador:true,produtos:true,materiaprima:false,engenharia:false,impostos:false,frete:false,tabelapreco:true,relatorios:true,config:false}
