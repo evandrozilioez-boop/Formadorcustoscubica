@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const M = require('../../public/reforma/motor.js');
 const R = require('../../public/reforma/dados.js');
 
-const perfil = Object.assign(M.perfilPlanilha(), { id: 'pf1', versao: 1 });
+const perfil = Object.assign(M.perfilPadrao(), { id: 'pf1', versao: 1 });
 const ctx = (extra) => Object.assign({ perfis: { pf1: perfil }, perfilPadraoId: 'pf1', anoAtual: 2026, anoFuturo: 2027, politicaPadrao: 'B', baseMargemPadrao: 'P' }, extra || {});
 const grade = (o) => R.novoModelo(Object.assign({ skuBase: '00123', modelo: 'Sofá Verona', tamanhos: ['1,60', '1,80', '2,00', '2,20'], cores: [{ codigo: '010', nome: 'Cinza' }, { codigo: '020', nome: 'Bege' }, { codigo: '030', nome: 'Azul' }, { codigo: '040', nome: 'Verde' }] }, o || {}));
 
@@ -57,11 +57,11 @@ test('custo: líquido apurado, pela compra (só aí deduz créditos) e futuro co
   R.definir(m, { tipo: 'todas' }, 'custoFuturo', 9.1);
   assert.equal(R.custo(m, '1,80', '010', 'futuro').valor, 9.1);
   m.custoModo = 'compra';
-  R.definir(m, { tipo: 'todas' }, 'compraAtual', { valor: 11.3, credIcms: 1.7, credIbsCbs: 1.3, credPis: 0, frete: 0, outros: 0 }); // planilha E4:E9 → 8,30
+  R.definir(m, { tipo: 'todas' }, 'compraAtual', { valor: 11.3, credIcms: 1.7, credIbsCbs: 1.3, credPis: 0, frete: 0, outros: 0 }); // 11,30 − 1,70 − 1,30 = 8,30
   assert.equal(R.custo(m, '1,80', '010', 'atual').valor, 8.3);
 });
 
-test('produto novo: custo + despesas + margem → preço (Simulador 2027 = R$ 11,13 com margem 0)', () => {
+test('produto novo: custo + despesas + margem → preço (2027 = R$ 11,13 com margem 0)', () => {
   const m = grade({ tamanhos: ['1,80'], cores: [{ codigo: '010' }] });
   R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'margem', 0);
   R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0);
@@ -90,7 +90,7 @@ test('políticas A/B/C na linha e pendências (despesa sem informação, preço 
 });
 
 test('recálculo em lote ao mudar o perfil: todas as linhas vinculadas, sem mexer no preço atual digitado', () => {
-  const pf2 = Object.assign(M.perfilPlanilha(), { id: 'pf2', nome: 'SP 18%', versao: 1 }); pf2.params.icmsNominal = 0.18;
+  const pf2 = Object.assign(M.perfilPadrao(), { id: 'pf2', nome: 'SP 18%', versao: 1 }); pf2.params.icmsNominal = 0.18;
   const ms = [grade(), grade({ skuBase: '00456', modelo: 'Sofá Roma' })];
   ms.forEach((m) => { R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'precoAtual', 16.41); R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0); });
   R.definir(ms[1], { tipo: 'todas' }, 'perfilId', 'pf2');   // aplica o perfil 2 ao grupo do modelo 00456

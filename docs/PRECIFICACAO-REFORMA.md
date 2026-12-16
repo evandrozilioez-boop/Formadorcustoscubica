@@ -1,12 +1,7 @@
 # Precificação Reforma
 
 Menu **Precificação Reforma** do precificador: tabela B2B (lojistas e revendedores) da Cúbica no Lucro Real,
-com IBS/CBS e a transição 2026–2033. Reproduz a planilha `Simulador_IBS_CBS_v2.xlsx`
-(abas Simulador, Parâmetros, Comparativo 2026-2033 e Validação).
-
-> As alíquotas vêm da planilha como **exemplo**. Confirme com a contabilidade as alíquotas e a inclusão do
-> IBS/CBS na base do ICMS para a operação da Cúbica antes do uso comercial.
-> Referência: LC 214/2025 (planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm).
+com IBS/CBS e a transição 2026–2033.
 
 ## Como usar
 
@@ -21,7 +16,7 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
   fiscal** — por isso a margem atual da Reforma pode diferir um pouco da Precificação. Ajuste o ICMS do perfil
   fiscal para o da sua operação.
 
-1. **Parâmetros fiscais**: já existe o perfil "Planilha Simulador IBS/CBS v2" (origem e vigência visíveis).
+1. **Parâmetros fiscais**: já existe o perfil "Padrão" (vigência 2026 a 2033).
    Edite em % (CBS/IBS de referência, ICMS nominal, redução da base, redução setorial, PIS/COFINS, inclusão na
    base do ICMS) e as regras de cada ano 2026–2033. Cada alteração gera uma nova **versão**; todas as linhas
    ligadas ao perfil são recalculadas e o preço atual não muda. "Aplicar a toda a tabela" ou, na Tabela,
@@ -54,8 +49,8 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 npm test        # node --test (motor + catálogo/importação)
 ```
 
-Conferem a aba **Validação** (R$ 51.386,85 · 53.185,39 · 53.135,03 · ICMS 1.438,83), o **Comparativo 2026–2033**
-(k e preço de cada ano), o Simulador 2027 (R$ 11,13; preço 16,41 → receita líquida 12,24 e margem 23,99%),
+Conferem casos publicados de formação de preço (R$ 51.386,85 · 53.185,39 · 53.135,03 · ICMS 1.438,83), a transição
+2026–2033 (k e preço de cada ano), 2027 (R$ 11,13; preço 16,41 → receita líquida 12,24 e margem 23,99%),
 a reprecificação 2026 → 2027 (16,41 · 16,66 · 16,57), itens/custo/preço vindos da Precificação com ajuste só na
 Reforma, grade completa e parcial, sobrescrita por variante, IPI e recálculo em lote ao alterar um perfil.
 

@@ -29,7 +29,13 @@ function rfGarantir() {
   if (!rfOk()) return;
   if (!Array.isArray(DB.reformaAjustes)) DB.reformaAjustes = [];
   if (!Array.isArray(DB.reformaTabelas)) DB.reformaTabelas = [];
-  if (!Array.isArray(DB.reformaPerfis) || !DB.reformaPerfis.length) DB.reformaPerfis = [Object.assign(ReformaMotor.perfilPlanilha(), { id: 'rf_planilha', versao: 1, hist: [] })];
+  if (!Array.isArray(DB.reformaPerfis) || !DB.reformaPerfis.length) DB.reformaPerfis = [Object.assign(ReformaMotor.perfilPadrao(), { id: 'rf_planilha', versao: 1, hist: [] })];
+  // limpa textos de referência que versões anteriores gravaram nos perfis (e nas tabelas salvas)
+  const limpar = (p) => { if (!p) return;
+    if (p.nome === 'Planilha Simulador IBS/CBS v2') p.nome = 'Padrão';
+    if (typeof p.vigencia === 'string' && /notícias|planilha/i.test(p.vigencia)) p.vigencia = '2026 a 2033';
+    delete p.origem; delete p.aviso; };
+  DB.reformaPerfis.forEach(limpar); (DB.reformaTabelas || []).forEach((t) => (t.premissas || []).forEach(limpar));
   const c = DB.reformaCfg || (DB.reformaCfg = {});
   if (!c.anoAtual) c.anoAtual = 2026; if (!c.anoFuturo) c.anoFuturo = 2027;
   if (!c.perfilPadraoId || !DB.reformaPerfis.some((p) => p.id === c.perfilPadraoId)) c.perfilPadraoId = DB.reformaPerfis[0].id;
@@ -110,7 +116,6 @@ function rfTabTabela() {
       <button class="btn sm" onclick="rfExportar('comercial')">⬇ XLSX comercial</button><button class="btn sm" onclick="rfExportar('interno')">⬇ XLSX interno</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin-top:8px">Itens, custo e preço atual: <b>Precificação</b> (em cinza; digite para ajustar só aqui) · despesas e margem: markup ativo <b>${rfEsc((typeof markupAtivoObj === 'function' && markupAtivoObj() || {}).nome || '')}</b> — despesas ${rfP(sumPct(DB.desp) / 100)} + comissão ${rfP(num(DB.comissao) / 100)} = ${rfP(rfDespVar())} sobre o preço, margem-alvo ${rfP(num(DB.margemAlvo) / 100)} (impostos do markup substituídos pelo cenário fiscal).</div>
-    <div class="muted" style="font-size:11.5px;margin-top:4px">Valores do perfil "${rfEsc((DB.reformaPerfis.find((p) => p.id === c.perfilPadraoId) || {}).nome)}" — ${rfEsc((DB.reformaPerfis.find((p) => p.id === c.perfilPadraoId) || {}).aviso || '')}</div>
   </div></div>`;
   if (RF.sel.size) h += rfBarraSelecao(ed);
   if (RF.det) { const l = todas.find((x) => x.key === RF.det); if (l) h += rfMemoriaHTML(l); }
@@ -263,15 +268,13 @@ function rfTabParams() {
   return `<div class="row" style="gap:16px;align-items:flex-start;flex-wrap:wrap">
     <div class="card" style="flex:0 0 260px;max-width:100%"><div class="hd"><h3>Perfis fiscais</h3></div><div class="bd" style="padding:6px">
       ${DB.reformaPerfis.map((p) => `<button class="btn sm" style="display:block;width:100%;text-align:left;margin:3px 0;${p.id === pf.id ? 'border-color:var(--primary);background:var(--primary-weak)' : ''}" onclick="RF.pfSel='${p.id}';render()">${rfEsc(p.nome)}<div class="muted" style="font-size:11px">v${p.versao || 1}${p.id === DB.reformaCfg.perfilPadraoId ? ' · padrão da tabela' : ''}</div></button>`).join('')}
-      ${ed ? `<button class="btn sm" style="margin-top:8px" onclick="rfPfNovo(false)">＋ Duplicar este</button> <button class="btn sm" onclick="rfPfNovo(true)">＋ Da planilha</button>` : ''}</div></div>
+      ${ed ? `<button class="btn sm" style="margin-top:8px" onclick="rfPfNovo(false)">＋ Duplicar este</button> <button class="btn sm" onclick="rfPfNovo(true)">＋ Novo (valores padrão)</button>` : ''}</div></div>
     <div style="flex:1;min-width:320px">
     <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>${rfEsc(pf.nome)} <span class="tag blue">versão ${pf.versao || 1}</span></h3><div class="desc">Usado por ${uso} variante(s). Alterar o perfil recalcula todas as linhas vinculadas; o preço atual digitado não muda.</div></div>
       <div class="row" style="gap:6px">${ed ? `<button class="btn sm primary" onclick="rfPfAplicarTudo('${pf.id}')">Aplicar a toda a tabela</button>${DB.reformaPerfis.length > 1 ? `<button class="btn sm danger" onclick="rfPfExcluir('${pf.id}')">🗑</button>` : ''}` : ''}</div></div>
       <div class="bd">
-        <div class="rf-msg-pend" style="margin-bottom:10px">⚠ ${rfEsc(pf.aviso || 'Confirme as premissas com a contabilidade antes do uso comercial.')}</div>
         <div class="grid g-3">
           <div class="field"><label>Nome</label><input class="inp" value="${rfEsc(pf.nome)}" ${dis} onchange="rfPfMeta('nome',this.value)"></div>
-          <div class="field"><label>Origem</label><input class="inp" value="${rfEsc(pf.origem || '')}" ${dis} onchange="rfPfMeta('origem',this.value)"></div>
           <div class="field"><label>Vigência</label><input class="inp" value="${rfEsc(pf.vigencia || '')}" ${dis} onchange="rfPfMeta('vigencia',this.value)"></div>
           ${inPct('cbsRef', 'CBS de referência (%)')}${inPct('ibsRef', 'IBS de referência — 2029+ (%)')}${inPct('reducaoCbs2728', 'Redução da CBS 2027–2028 (p.p. %)')}
           ${inPct('ibsTeste', 'IBS de teste 2027–2028 (%)')}${inPct('icmsNominal', 'ICMS nominal (%)')}${inPct('reducaoBaseIcms', 'Redução da base do ICMS (%)')}
@@ -279,9 +282,9 @@ function rfTabParams() {
           <div class="field"><label>Regime PIS/COFINS (2026)</label><select class="inp" ${dis} onchange="rfPfParam('regimePis',this.value)"><option value="nao_cumulativo" ${P.regimePis !== 'cumulativo' ? 'selected' : ''}>Não cumulativo</option><option value="cumulativo" ${P.regimePis === 'cumulativo' ? 'selected' : ''}>Cumulativo</option></select></div>
           <div class="field"><label>IBS/CBS entram na base do ICMS (2027+)?</label><select class="inp" ${dis} onchange="rfPfParam('ibsCbsNaBaseIcms',this.value==='S')"><option value="S" ${P.ibsCbsNaBaseIcms ? 'selected' : ''}>Sim</option><option value="N" ${!P.ibsCbsNaBaseIcms ? 'selected' : ''}>Não</option></select></div>
         </div></div></div>
-    <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>Transição 2026–2033</h3><div class="desc">Regras de cada ano ligadas aos parâmetros de referência (como na aba Parâmetros da planilha). À direita, as alíquotas efetivas após reduções e o fator k.</div></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>Transição 2026–2033</h3><div class="desc">Regras de cada ano ligadas às alíquotas de referência. À direita, as alíquotas efetivas após reduções e o fator k.</div></div></div>
       <div class="bd" style="padding:0;overflow:auto"><table class="rf-tab"><thead><tr><th>Ano</th><th>Regra CBS</th><th>Regra IBS</th><th>Fração IBS (%)</th><th>ICMS (% da alíq.)</th><th>PIS/COFINS vigente</th><th>IBS/CBS somam ao total</th><th>CBS efetiva</th><th>IBS efetivo</th><th>ICMS (t)</th><th>PIS/COFINS (p)</th><th>k</th><th>Observação</th></tr></thead><tbody>${linhasAno}</tbody></table></div></div>
-    <div class="card"><div class="hd"><h3>Histórico de versões</h3></div><div class="bd" style="font-size:12.5px">${(pf.hist || []).slice(-8).reverse().map((x) => `<div>v${x.versao} · ${new Date(x.em).toLocaleString('pt-BR')} · ${rfEsc(x.por)} · ${rfEsc(x.o)}</div>`).join('') || '<span class="muted">Sem alterações desde a importação da planilha.</span>'}</div></div>
+    <div class="card"><div class="hd"><h3>Histórico de versões</h3></div><div class="bd" style="font-size:12.5px">${(pf.hist || []).slice(-8).reverse().map((x) => `<div>v${x.versao} · ${new Date(x.em).toLocaleString('pt-BR')} · ${rfEsc(x.por)} · ${rfEsc(x.o)}</div>`).join('') || '<span class="muted">Sem alterações.</span>'}</div></div>
     </div></div>`;
 }
 function rfPfAtual() { return DB.reformaPerfis.find((p) => p.id === RF.pfSel); }
@@ -301,9 +304,9 @@ function rfPfAno(i, k, v) {
     if (k.endsWith('.valor')) a[k.split('.')[0]].valor = fr; else a[k] = fr; }
   rfPfVersao(pf, a.ano + ': ' + k + ' = ' + v); save(); render();
 }
-function rfPfNovo(daPlanilha) {
-  if (!can('editar')) return; const base = daPlanilha ? ReformaMotor.perfilPlanilha() : JSON.parse(JSON.stringify(rfPfAtual()));
-  const nome = prompt('Nome do novo perfil (ex.: SP — 18%):', daPlanilha ? base.nome : base.nome + ' (cópia)'); if (nome === null) return;
+function rfPfNovo(padrao) {
+  if (!can('editar')) return; const base = padrao ? ReformaMotor.perfilPadrao() : JSON.parse(JSON.stringify(rfPfAtual()));
+  const nome = prompt('Nome do novo perfil (ex.: SP — 18%):', padrao ? 'Novo perfil' : base.nome + ' (cópia)'); if (nome === null) return;
   const pf = Object.assign(base, { id: 'rfp' + uid(), nome: nome.trim() || base.nome, versao: 1, hist: [] }); DB.reformaPerfis.push(pf); RF.pfSel = pf.id; rfHist('perfil fiscal criado', pf.nome); save(); render();
 }
 function rfPfAplicarTudo(id) {
@@ -335,7 +338,7 @@ function rfSalvarTabela() {
     politica: l.politica, base: l.base, tipo: l.tipo, custoAtual: l.custoAtual, custoFuturo: l.custoFuturo, desp: l.desp, precoAtual: l.precoAtual, Latual: l.Latual, margemAtual: l.margemAtual, meta: l.meta,
     sugerido: l.sugerido, varR: l.varR, varP: l.varP, margemFutura: l.margemFutura, resultadoFuturo: l.resultadoFuturo, status: l.status, pendencias: l.pendencias, mensagens: l.mensagens });
   const t = { id: 'rft' + uid(), nome: nome.trim() || 'Tabela', em: new Date().toISOString(), por: SESSION.nome, cfg: JSON.parse(JSON.stringify(DB.reformaCfg)),
-    premissas: DB.reformaPerfis.filter((p) => usados.includes(p.id)).map((p) => ({ id: p.id, nome: p.nome, versao: p.versao || 1, origem: p.origem, vigencia: p.vigencia, params: JSON.parse(JSON.stringify(p.params)), anos: JSON.parse(JSON.stringify(p.anos)) })),
+    premissas: DB.reformaPerfis.filter((p) => usados.includes(p.id)).map((p) => ({ id: p.id, nome: p.nome, versao: p.versao || 1, vigencia: p.vigencia, params: JSON.parse(JSON.stringify(p.params)), anos: JSON.parse(JSON.stringify(p.anos)) })),
     linhas: linhas.map(enxuta) };
   DB.reformaTabelas.push(t); rfHist('tabela salva', t.nome, linhas.length + ' linha(s)'); save(); RF.aba = 'salvas'; render();
 }

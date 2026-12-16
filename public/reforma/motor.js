@@ -1,7 +1,7 @@
 /* ============================================================
    PRECIFICAÇÃO REFORMA — MOTOR DE CÁLCULO (IBS/CBS, transição 2026–2033)
    Puro: sem tela e sem dados. Percentuais SEMPRE em fração (0,17 = 17%).
-   Aritmética decimal (decimal.js). Reproduz a planilha Simulador_IBS_CBS_v2.xlsx:
+   Aritmética decimal (decimal.js).
      t = ICMS nominal × (1 − redução da base) × fator anual
      p = PIS/COFINS aplicável (só onde vigente)          r = IBS efetivo + CBS efetiva
      k = P / L:
@@ -25,27 +25,25 @@
   const n = (x) => (x == null ? null : x.toNumber());
   const vazio = (x) => x === null || x === undefined || x === '' || (typeof x === 'number' && !isFinite(x));
 
-  /* ---------- Perfil fiscal padrão: importado da planilha (aba Parâmetros, A3:H18) ---------- */
-  function perfilPlanilha() {
+  /* ---------- Perfil fiscal padrão (transição 2026–2033) ---------- */
+  function perfilPadrao() {
     return {
-      nome: 'Planilha Simulador IBS/CBS v2',
-      origem: 'Simulador_IBS_CBS_v2.xlsx — abas Parâmetros (A3:H18) e Simulador (B5:B9)',
-      vigencia: '2026 a 2033 · notícias de 27/10/2026 a 07/11/2026',
-      aviso: 'Alíquotas de exemplo. Confirme com a contabilidade as alíquotas e a inclusão do IBS/CBS na base do ICMS para a operação da Cúbica antes do uso comercial.',
+      nome: 'Padrão',
+      vigencia: '2026 a 2033',
       params: {
-        cbsRef: 0.113,           // Parâmetros!B3 — referência da CBS
-        ibsRef: 0.187,           // Parâmetros!B4 — referência do IBS (projeção 2029+)
-        reducaoCbs2728: 0.001,   // Parâmetros!B5 — redução da CBS em 2027–2028 (p.p.)
-        ibsTeste: 0.001,         // Parâmetros!B6 — IBS de teste 2027–2028
-        pisNaoCumulativo: 0.0925,// Parâmetros!B7
-        pisCumulativo: 0.0365,   // Parâmetros!B8
-        regimePis: 'nao_cumulativo', // Simulador!B8
-        icmsNominal: 0.17,       // Simulador!B5
-        reducaoBaseIcms: 0,      // Simulador!B6
-        reducaoSetorial: 0,      // Simulador!B9
-        ibsCbsNaBaseIcms: true,  // Simulador!B7 (2027+)
+        cbsRef: 0.113,
+        ibsRef: 0.187,
+        reducaoCbs2728: 0.001,
+        ibsTeste: 0.001,
+        pisNaoCumulativo: 0.0925,
+        pisCumulativo: 0.0365,
+        regimePis: 'nao_cumulativo',
+        icmsNominal: 0.17,
+        reducaoBaseIcms: 0,
+        reducaoSetorial: 0,
+        ibsCbsNaBaseIcms: true,
       },
-      // Linhas anuais (Parâmetros!A11:H18). cbs/ibs: {tipo:'valor', valor} | {tipo:'ref'} | {tipo:'ref_menos_reducao'} | {tipo:'teste'} | {tipo:'ref_x_fracao'}
+      // Regras de cada ano. cbs/ibs: {tipo:'valor', valor} | {tipo:'ref'} | {tipo:'ref_menos_reducao'} | {tipo:'teste'} | {tipo:'ref_x_fracao'}
       anos: [
         { ano: 2026, fracaoIbs: 'teste', cbs: { tipo: 'valor', valor: 0.009 }, ibs: { tipo: 'valor', valor: 0.001 }, fatorIcms: 1, pisVigente: true, somaTotal: false, obs: 'Ano-teste: 0,9% CBS + 0,1% IBS destacados e compensados com PIS/COFINS. Não somam ao total da nota nem entram na base do ICMS.' },
         { ano: 2027, fracaoIbs: 'teste', cbs: { tipo: 'ref_menos_reducao' }, ibs: { tipo: 'teste' }, fatorIcms: 1, pisVigente: false, somaTotal: true, obs: 'CBS = referência − 0,1 p.p.; PIS/COFINS extintos; IBS 0,1%. ICMS/ISS integrais.' },
@@ -59,7 +57,7 @@
     };
   }
 
-  /* ---------- Alíquotas do ano (Simulador B17:B23) ---------- */
+  /* ---------- Alíquotas do ano ---------- */
   function aliquotasAno(perfil, ano) {
     const P = (perfil && perfil.params) || {};
     const linha = (perfil && perfil.anos || []).find((a) => Number(a.ano) === Number(ano));
@@ -87,7 +85,7 @@
     const r = cbs.plus(ibs);
     if (t.gte(1)) erros.push('ICMS efetivo (t) ≥ 100%: fator k impossível.');
     if (p.gte(1)) erros.push('PIS/COFINS ≥ 100%: fator k impossível.');
-    if (soma && p.gt(0)) erros.push('Perfil incompatível: IBS/CBS somam ao total e há PIS/COFINS vigente — as fórmulas da planilha não cobrem esse caso.');
+    if (soma && p.gt(0)) erros.push('Perfil incompatível: IBS/CBS somam ao total e há PIS/COFINS vigente — combinação não suportada pelo cálculo.');
     [['CBS', cbs], ['IBS', ibs], ['ICMS', t], ['PIS/COFINS', p]].forEach(([nm, x]) => { if (x.lt(0)) erros.push(nm + ' negativo.'); });
     let k = null;
     if (!erros.length) {
@@ -99,7 +97,7 @@
     return { ano: Number(ano), cbs, ibs, r, t, p, somaTotal: soma, naBase, k, erros, avisos, obs: linha.obs || '' };
   }
 
-  /* ---------- Tributos e valores da nota (Simulador B32:B47) ---------- */
+  /* ---------- Tributos e valores da nota ---------- */
   function tributos(L, a, creditavelCliente) {
     L = d(L);
     const cbs = L.times(a.cbs), ibs = L.times(a.ibs);
@@ -158,7 +156,7 @@
       trib: tributos(Lr, a, c.creditavelCliente) }, extra || {});
   }
 
-  /* ---------- A partir de preço informado (caminho inverso, Simulador B53:B56) ---------- */
+  /* ---------- A partir de preço informado (caminho inverso) ---------- */
   function aPartirDoPreco(P, c, a) {
     if (a.erros && a.erros.length) return { erros: a.erros.slice() };
     if (vazio(P)) return { erros: [], pendentes: ['preço'] };
@@ -201,5 +199,5 @@
   // Conversões para a tela (Decimal → número; tudo continua exato até aqui)
   function num(x) { return x == null ? null : (x instanceof D || (x && typeof x.toNumber === 'function') ? x.toNumber() : Number(x)); }
 
-  return { Decimal: D, d, num, vazio, centavos, perfilPlanilha, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
+  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
 });

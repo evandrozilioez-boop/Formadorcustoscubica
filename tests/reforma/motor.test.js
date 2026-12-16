@@ -1,14 +1,14 @@
-// Testes do motor da Precificação Reforma contra a planilha Simulador_IBS_CBS_v2.xlsx
+// Testes do motor da Precificação Reforma (casos de referência)
 // Rodar: node --test tests/
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../../public/reforma/motor.js');
 
-const perfil = M.perfilPlanilha();
+const perfil = M.perfilPadrao();
 const near = (got, exp, tol, msg) => assert.ok(Math.abs(M.num(got) - exp) <= tol, `${msg}: obtido ${M.num(got)}, esperado ${exp}`);
-const C = 8.3; // custo das células E10/B10 (o texto de abertura da planilha cita R$ 100, mas o exemplo usa 8,30)
+const C = 8.3; // custo líquido do caso de referência
 
-test('Validação — casos publicados (aba Validação)', () => {
+test('Casos publicados de formação de preço com ICMS e IBS/CBS', () => {
   const L = 49948.02;
   const p = (soma, naBase, r) => ({ params: { icmsNominal: 0.07, reducaoBaseIcms: 0.6, reducaoSetorial: 0, ibsCbsNaBaseIcms: naBase, regimePis: 'nao_cumulativo', pisNaoCumulativo: 0, cbsRef: r, ibsRef: 0, reducaoCbs2728: 0, ibsTeste: 0 },
     anos: [{ ano: 2026, cbs: { tipo: 'valor', valor: r }, ibs: { tipo: 'valor', valor: 0 }, fatorIcms: 1, pisVigente: false, somaTotal: soma }] });
@@ -22,8 +22,8 @@ test('Validação — casos publicados (aba Validação)', () => {
   assert.equal(M.num(M.centavos(M.d(L).times(a3.k))), 53135.03);
 });
 
-test('Comparativo 2026-2033 — k, receita líquida e preço ano a ano', () => {
-  const esperado = { // aba Comparativo: H (k) e O (preço ao cliente), custo 8,30, margem 0, despesas 0
+test('Transição 2026–2033 — k e preço ano a ano', () => {
+  const esperado = { // k e preço ao cliente por ano — custo 8,30, margem 0, despesas 0
     2026: [1.3276245477778885, 11.019283746556475], 2027: [1.3409638554216867, 11.130000000000003], 2028: [1.3409638554216867, 11.130000000000003],
     2029: [1.3361275088547815, 11.08985832349469], 2030: [1.3314814814814817, 11.051296296296298], 2031: [1.3270147559591374, 11.01422247446084],
     2032: [1.3227171492204899, 10.978552338530067], 2033: [1.3, 10.790000000000001] };
@@ -43,7 +43,7 @@ test('Comparativo 2026-2033 — k, receita líquida e preço ano a ano', () => {
   near(t29.vProd, 9.99674832349469, 1e-12, 'vProd 2029'); near(t29.icms, 1.696748323494688, 1e-12, 'ICMS 2029'); near(t29.ibs, 0.15521, 1e-12, 'IBS 2029');
 });
 
-test('Simulador 2027 — preço formado R$ 11,13 e conferências', () => {
+test('2027 — preço formado R$ 11,13 e conferências', () => {
   const a = M.aliquotasAno(perfil, 2027);
   near(a.cbs, 0.112, 1e-15, 'CBS'); near(a.ibs, 0.001, 1e-15, 'IBS'); near(a.t, 0.17, 1e-15, 't');
   const r = M.precoPorMargem({ C, f: 0, v: 0, m: 0, base: 'P' }, a);
@@ -52,7 +52,7 @@ test('Simulador 2027 — preço formado R$ 11,13 e conferências', () => {
   near(r.trib.vProd.minus(r.trib.icms).minus(r.trib.pisCofins).minus(r.L), 0, 1e-12, 'conferência 1');
   near(r.trib.custoLojista, 11.13, 1e-9, 'sem marcar creditável, lojista não desconta IBS/CBS');
   const r2 = M.precoPorMargem({ C, f: 0, v: 0, m: 0, base: 'P', creditavelCliente: true }, a);
-  near(r2.trib.custoLojista, 10.192100000000002, 0.006, 'creditável: preço − IBS/CBS (B47)');
+  near(r2.trib.custoLojista, 10.192100000000002, 0.006, 'creditável: preço − IBS/CBS');
 });
 
 test('Caminho inverso — preço informado R$ 16,41 (2027)', () => {

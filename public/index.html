@@ -382,7 +382,7 @@ function ensureDBDefaults(){
   DB.menuPerms=DB.menuPerms||defaultMenuPerms();
   DB.perfis=DB.perfis||defaultPerfis();
   DB.usuarios=DB.usuarios||defaultUsuarios();
-  if(typeof rfGarantir==='function') rfGarantir(); // Precificação Reforma: perfil fiscal da planilha e configuração
+  if(typeof rfGarantir==='function') rfGarantir(); // Precificação Reforma: perfil fiscal padrão e configuração
   // cria uma única vez o perfil "Consulta" (somente leitura); se o admin excluir, não volta
   if(!DB.perfilConsulta){ if(!DB.perfis.some(pf=>pf.key==='consulta')) DB.perfis.push({key:'consulta',nome:'Consulta',admin:false,editar:false});
     if(!DB.menuPerms.consulta) DB.menuPerms.consulta=consultaMenuPerms(); DB.perfilConsulta=true; }
