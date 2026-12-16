@@ -144,3 +144,33 @@ test('importação XLSX: códigos como texto preservam zeros à esquerda', () =>
   const prev = R.validarImportacao(aoa, []);
   assert.equal(prev.linhas[0].dados.skuBase, '00123'); assert.equal(prev.linhas[0].dados.corCodigo, '010'); assert.equal(prev.linhas[0].dados.precoAtual, 1990);
 });
+
+test('itens da Precificação: produtos/variações, custo e preço da Precificação, despesas do markup, ajuste só na Reforma', () => {
+  const produtos = [
+    { id: 'p1', codigo: 'SOF-VER', modelo: 'Sofá Verona', familia: 'Sofás', variacoes: [
+      { id: 'v1', tamanho: '1,80', tecido: 'A', custoTotal: 8.3, precoManual: 16.41 },
+      { id: 'v2', tamanho: '1,80', tecido: 'B', custoTotal: 8.3, precoManual: '' , margemVar: 30 },
+      { id: 'v3', tamanho: '2,00', tecido: 'A', custoTotal: 0 } ] },          // grade incompleta (sem 2,00 B)
+    { id: 'p2', codigo: 'COL-01', modelo: 'Colchão', familia: 'Colchões', variacoes: [{ id: 'c1', tamanho: 'Casal', tecido: '—', medida: 'Casal', custoTotal: 500, precoManual: 990 }] } ];
+  const ajustes = [];
+  const op = { precoDe: (v) => (Number(v.precoManual) > 0 ? Number(v.precoManual) : (v.custoTotal > 0 ? 20 : 0)), despVar: 0, margemPadrao: 0.25, ajustes };
+  const ms = R.modelosDeProdutos(produtos, op);
+  const linhas = R.calcularTudo(ms, ctx());
+  assert.equal(linhas.length, 4, 'só as variações que existem');
+  const l1 = linhas.find((l) => l.variacaoId === 'v1');
+  assert.deepEqual([l1.skuBase, l1.tamanho, l1.cor.nome, l1.custoAtual, l1.precoAtual, l1.sugerido], ['SOF-VER', '1,80', 'Classe A', 8.3, 16.41, 16.66]);
+  assert.equal(R.resolver(ms[0], '1,80', 'A', 'precoAtual').origem, 'Precificação');
+  assert.equal(R.resolver(ms[0], '1,80', 'A', 'despVar').origem, 'markup ativo');
+  assert.equal(linhas.find((l) => l.variacaoId === 'v2').meta, 0.3, 'margem da variação na Precificação');
+  assert.equal(linhas.find((l) => l.variacaoId === 'v3').status, 'pendente', 'sem custo: pendente');
+  assert.equal(linhas.find((l) => l.variacaoId === 'c1').cor.nome, '', 'colchão: sem classe de tecido');
+  // ajuste na Reforma (por variação) sobrescreve sem tocar a Precificação
+  ajustes.push({ id: 'p1', porComb: {} });
+  const ms2 = R.modelosDeProdutos(produtos, op);
+  R.definir(ms2[0], { tipo: 'comb', tamanho: '1,80', cor: 'A' }, 'custoFuturo', 9);
+  assert.equal(ajustes[0].porComb['p1|1,80|A'].custoFuturo, 9, 'ajuste gravado no registro da Reforma');
+  assert.equal(produtos[0].variacoes[0].custoTotal, 8.3, 'Precificação intacta');
+  const l1b = R.calcularTudo(ms2, ctx()).find((l) => l.variacaoId === 'v1');
+  assert.deepEqual([l1b.custoAtual, l1b.custoFuturo], [8.3, 9]);
+  assert.equal(R.aoaComercial(R.calcularTudo(ms2, ctx()), 'Tecido')[1][0], 'SOF-VER', 'SKU do produto na exportação');
+});

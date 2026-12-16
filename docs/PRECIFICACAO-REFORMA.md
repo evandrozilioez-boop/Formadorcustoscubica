@@ -10,25 +10,27 @@ com IBS/CBS e a transição 2026–2033. Reproduz a planilha `Simulador_IBS_CBS_
 
 ## Como usar
 
+O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada produto e variação
+(tamanho × classe de tecido; colchões por medida).
+
+- **Custo e preço atual** vêm da Precificação (preço digitado ou, sem ele, o sugerido pelo markup ativo).
+  Aparecem em cinza; digitar um valor na Reforma ajusta **só a Reforma** (a Precificação não muda) e apagar
+  volta ao valor da Precificação. Mudou na Precificação → muda na Reforma.
+- **Despesas e margem** vêm do markup ativo: despesas + comissão viram despesa variável sobre o preço; a margem
+  desejada é a da variação (ou a margem-alvo do markup). Os **impostos do markup são substituídos pelo cenário
+  fiscal** — por isso a margem atual da Reforma pode diferir um pouco da Precificação. Ajuste o ICMS do perfil
+  fiscal para o da sua operação.
+
 1. **Parâmetros fiscais**: já existe o perfil "Planilha Simulador IBS/CBS v2" (origem e vigência visíveis).
    Edite em % (CBS/IBS de referência, ICMS nominal, redução da base, redução setorial, PIS/COFINS, inclusão na
    base do ICMS) e as regras de cada ano 2026–2033. Cada alteração gera uma nova **versão**; todas as linhas
-   ligadas ao perfil são recalculadas e o preço atual digitado não muda. "Aplicar a toda a tabela" ou, na
-   Tabela, selecione linhas → "perfil".
-2. **Modelos**: SKU-base (texto, mantém zeros à esquerda), até 4 tamanhos × 4 cores (16 combinações).
-   Na **matriz**, o canto vale para todas as variantes, a 1ª linha para a cor, a 1ª coluna para o tamanho e a
-   célula só para a combinação. Precedência: **combinação > tamanho > cor > modelo**; zero é um valor válido;
-   em cinza aparece o valor herdado. Combinações podem ser desativadas (ficam fora do cálculo e do XLSX comercial).
-   Custo: "líquido já apurado" ou "pela compra" (valor − créditos + custos diretos; só aqui os créditos são
-   deduzidos). Custo futuro vazio = igual ao atual.
-3. **Tabela**: escolha o **cenário atual** e o **cenário futuro** (anos), a **política** e a base da margem.
-   Linhas agrupadas por modelo; custo e preço atual são editáveis na própria linha (gravam só na variante).
-   Clique numa linha para a **memória de cálculo** (cenários, k, tributos e as políticas A/B/C lado a lado).
-   Selecione linhas para edição em lote, perfil, política, ativar/desativar e exportação.
-4. **Importar / Exportar**: baixe o modelo XLSX (uma linha por combinação), importe XLSX/CSV com prévia,
-   validação por linha, duplicadas e ação para códigos existentes (atualizar, substituir, ignorar). Números no
-   formato brasileiro (1.234,56). Exporta XLSX **comercial** (preços) e **interno** (custos, margens, cenários).
-5. **Tabelas salvas**: guarda os preços e a versão das premissas usadas; reabre e exporta depois.
+   ligadas ao perfil são recalculadas e o preço atual não muda. "Aplicar a toda a tabela" ou, na Tabela,
+   selecione linhas → "perfil".
+2. **Tabela**: escolha o **cenário atual** e o **cenário futuro** (anos), a **política** e a base da margem.
+   Linhas agrupadas por produto; clique numa linha para a **memória de cálculo** (cenários, k, tributos e as
+   políticas A/B/C lado a lado). Selecione linhas para ajustes em lote (custo futuro, despesas, margem, IPI),
+   perfil, política, ativar/desativar e exportação **XLSX comercial** e **interno**.
+3. **Tabelas salvas**: guarda os preços e a versão das premissas usadas; reabre e exporta depois.
 
 ## Regras de cálculo (motor: `public/reforma/motor.js`)
 
@@ -54,12 +56,13 @@ npm test        # node --test (motor + catálogo/importação)
 
 Conferem a aba **Validação** (R$ 51.386,85 · 53.185,39 · 53.135,03 · ICMS 1.438,83), o **Comparativo 2026–2033**
 (k e preço de cada ano), o Simulador 2027 (R$ 11,13; preço 16,41 → receita líquida 12,24 e margem 23,99%),
-a reprecificação 2026 → 2027 (16,41 · 16,66 · 16,57), grade completa e parcial, sobrescrita por variante, IPI,
-importação com zeros à esquerda e recálculo em lote ao alterar um perfil.
+a reprecificação 2026 → 2027 (16,41 · 16,66 · 16,57), itens/custo/preço vindos da Precificação com ajuste só na
+Reforma, grade completa e parcial, sobrescrita por variante, IPI e recálculo em lote ao alterar um perfil.
 
 ## Arquivos
 
 - `public/reforma/motor.js` — cálculo (sem tela, sem dados) · `public/vendor/decimal.js` — aritmética decimal (MIT)
-- `public/reforma/dados.js` — catálogo, herança de valores, linhas, importação e exportação
+- `public/reforma/dados.js` — itens da Precificação → linhas, herança de valores e exportação
+  (também contém o catálogo próprio/importação, testados mas fora da tela)
 - `public/reforma/tela.js` — interface (usa o login, o banco, a sincronização e as permissões do app)
 - `tests/reforma/` — testes
