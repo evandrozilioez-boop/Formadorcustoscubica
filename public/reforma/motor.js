@@ -198,8 +198,53 @@
     return out;
   }
 
+  /* ---------- Calculadoras "linha a linha" (as linhas somam exatamente o preço em centavos) ---------- */
+  // Uma coluna de preço montada a partir da receita líquida L (exata) no cenário a, com comissão c sobre o preço.
+  function colunaDePreco(Lexato, a, c, custo) {
+    const P = centavos(d(Lexato).times(a.k));
+    const tr = tributos(P.div(a.k), a);
+    const cbs = a.somaTotal ? centavos(tr.cbs) : d(0), ibs = a.somaTotal ? centavos(tr.ibs) : d(0);
+    const vProd = P.minus(cbs).minus(ibs);
+    const icms = centavos(tr.icms), pis = centavos(tr.pisCofins);
+    const L = vProd.minus(icms).minus(pis);                 // receita líquida (sem impostos)
+    const com = centavos(P.times(d(c)));
+    const out = { P, cbs, ibs, vProd, icms, pis, L, com, somaTotal: a.somaTotal, liquido: L.minus(com) };
+    if (custo != null) { out.custo = d(custo); out.lucro = L.minus(com).minus(d(custo)); out.margem = P.gt(0) ? out.lucro.div(P) : null; }
+    return out;
+  }
+  // Cálculo 1 — a partir do preço de venda de hoje: mantém o líquido da empresa (após impostos e comissão),
+  // com o ICMS embutido no preço novo e CBS/IBS por fora.
+  function calcularDoPreco(P0, c, aHoje, a27) {
+    const erros = [].concat((aHoje.erros || []).map((e) => 'Hoje: ' + e), (a27.erros || []).map((e) => '2027: ' + e));
+    if (vazio(P0) || Number(P0) <= 0) erros.push('Informe o preço de venda de hoje.');
+    if (vazio(c) || Number(c) < 0) erros.push('Informe a comissão (0 é aceito).');
+    if (erros.length) return { erros };
+    const hoje = colunaDePreco(d(P0).div(aHoje.k), aHoje, c);   // P0 já é um preço em centavos: reconstrói as linhas de hoje
+    const div = d(1).minus(d(c).times(a27.k));
+    if (div.lte(0)) return { erros: ['Comissão alta demais: não há preço que cubra a comissão em 2027.'] };
+    const novo = colunaDePreco(hoje.liquido.div(div), a27, c);
+    return { erros: [], hoje, novo, varR: novo.P.minus(hoje.P), varP: novo.P.div(hoje.P).minus(1) };
+  }
+  // Cálculo 2 — a partir do custo da matéria-prima: preço de venda para a margem e a comissão desejadas (sobre o preço).
+  function calcularDoCusto(C, m, c, aHoje, a27) {
+    const erros = [];
+    if (vazio(C) || Number(C) <= 0) erros.push('Informe o custo da matéria-prima.');
+    if (vazio(m) || vazio(c)) erros.push('Informe a margem e a comissão (0 é aceito).');
+    if (erros.length) return { erros };
+    const col = (a, rot) => {
+      if (a.erros && a.erros.length) return { erros: a.erros.map((e) => rot + ': ' + e) };
+      const div = d(1).minus(d(c).times(a.k)).minus(d(m).times(a.k));
+      if (div.lte(0)) return { erros: [rot + ': margem + comissão altas demais (não há preço possível).'] };
+      return Object.assign({ erros: [] }, colunaDePreco(d(C).div(div), a, c, C));
+    };
+    const hoje = col(aHoje, 'Hoje'), novo = col(a27, '2027');
+    const out = { erros: [].concat(hoje.erros, novo.erros), hoje, novo };
+    if (!out.erros.length) { out.varR = novo.P.minus(hoje.P); out.varP = novo.P.div(hoje.P).minus(1); }
+    return out;
+  }
+
   // Conversões para a tela (Decimal → número; tudo continua exato até aqui)
   function num(x) { return x == null ? null : (x instanceof D || (x && typeof x.toNumber === 'function') ? x.toNumber() : Number(x)); }
 
-  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, normalizarPerfil, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
+  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, normalizarPerfil, calcularDoPreco, calcularDoCusto, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
 });

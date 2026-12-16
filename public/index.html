@@ -190,6 +190,11 @@ tbody tr:hover{background:var(--surface-2)}
 .rf-linha-ed{display:flex;gap:6px;margin:4px 0;align-items:center}.rf-linha-ed .inp{flex:1;min-width:0}.rf-linha-ed .btn{flex:0 0 auto}
 .rf-tab .tag{white-space:nowrap}.rf-tab td{white-space:nowrap}.rf-mat-nivel,.rf-mat-nivel>td{background:var(--surface-2)}
 .rf-massa{border:2px solid var(--primary);margin-bottom:14px}
+.rf-conta{width:100%;border-collapse:collapse;margin-top:6px}.rf-conta td,.rf-conta th{padding:6px 8px;border-bottom:1px solid var(--border);font-size:13.5px}
+.rf-conta td.num,.rf-conta th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rf-conta .sec td{background:var(--surface-2);font-weight:800;font-size:11.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.rf-conta .tot td{font-weight:800}.rf-conta .menos td.num{color:var(--red)}.rf-conta .dif td{color:var(--muted);font-size:12.5px}
+.rf-conta .fim td{font-size:17px;font-weight:900;color:var(--primary);border-top:2px solid var(--primary);border-bottom:2px solid var(--primary)}
 .rf-memoria{margin-bottom:14px;border:2px solid var(--primary)}
 @media(max-width:760px){.rf-top{position:static}.rf-top .field{min-width:0!important;flex:1 1 45%}.rf-grade{max-height:none}.rf-tab td,.rf-tab th{padding:6px 5px!important;font-size:12px}}
 /* Aprovação da Engenharia: alterações pendentes em vermelho */
@@ -3303,7 +3308,7 @@ function somenteConsulta(){ return !!SESSION && !can('editar'); }
 function podeEditarEm(db){ if(!SESSION) return false; if(SESSION.admin) return true;
   const pf=((db&&db.perfis)||[]).find(p=>p.key===SESSION.role); return !!(pf && (pf.admin||pf.editar)); }
 // Ações que apenas navegam, filtram, simulam, imprimem ou exportam: continuam liberadas.
-const RO_OK=new Set(['rfAba','rfBuscar','rfFiltro','rfExpandir','rfToggleGrupo','rfDet','rfSel','rfSelGrupo','rfSelTodas','rfSelLimpar','rfExportar','rfAbrirTabela','rfFecharTabela','rfSetCfg','event.stopPropagation','render',
+const RO_OK=new Set(['rfCalcSet','rfCalcItem','rfAba','rfBuscar','rfFiltro','rfExpandir','rfToggleGrupo','rfDet','rfSel','rfSelGrupo','rfSelTodas','rfSelLimpar','rfExportar','rfAbrirTabela','rfFecharTabela','rfSetCfg','event.stopPropagation','render',
   'el','if','nav','filterProd','mpFilter','calFilter','calcRerender','setCalcMode','toggleDet','repTab','tpSet','comSet','simRun','simFromProduct',
   'engSelId','engSelGroup','engMarcarTodos','engPrintBloco','engPrintTodos','engPrintSelecionados','window.print','exportTabelaPrecoXlsx','exportExcel','exportComercialXlsx','exportCSV',
   'backupGerar','baixarModeloMP','closeModal']);

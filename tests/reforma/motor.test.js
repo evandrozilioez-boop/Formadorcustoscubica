@@ -94,3 +94,33 @@ test('Pendências e erros', () => {
   assert.ok(incompat.erros.some((e) => /incompatível/.test(e)), 'perfil incompatível sinalizado');
   assert.ok(M.aliquotasAno(perfil, 2040).erros.length, 'ano inexistente');
 });
+
+test('Cálculo 1 (do preço de venda): mantém o líquido da empresa, ICMS embutido e CBS/IBS por fora', () => {
+  const pf = M.perfilPadrao(); const h = M.aliquotasAno(pf, 2026), f = M.aliquotasAno(pf, 2027);
+  const r = M.calcularDoPreco(1641, 0.03, h, f);
+  assert.deepEqual(r.erros, []);
+  const v = (o, k) => M.num(o[k]);
+  assert.deepEqual(['P', 'icms', 'pis', 'L', 'com', 'liquido'].map((k) => v(r.hoje, k)), [1641, 278.97, 125.99, 1236.04, 49.23, 1186.81]);
+  assert.equal(v(r.novo, 'liquido'), 1186.81, 'líquido da empresa igual');
+  assert.equal(M.num(r.novo.L.plus(r.novo.icms)), v(r.novo, 'vProd'), 'receita + ICMS embutido = valor do produto');
+  assert.equal(M.num(r.novo.vProd.plus(r.novo.cbs).plus(r.novo.ibs)), v(r.novo, 'P'), 'valor do produto + CBS + IBS = preço');
+  assert.equal(v(r.novo, 'P'), 1658.18);
+  assert.equal(v(r.novo, 'pis'), 0, 'sem PIS/COFINS em 2027');
+  assert.ok(M.calcularDoPreco(1641, 0.8, h, f).erros.length, 'comissão impossível gera mensagem');
+  assert.ok(M.calcularDoPreco(null, 0.03, h, f).erros.length, 'sem preço: pede o preço');
+});
+
+test('Cálculo 2 (do custo): preço de hoje e de 2027 com a margem e a comissão pedidas', () => {
+  const pf = M.perfilPadrao(); const h = M.aliquotasAno(pf, 2026), f = M.aliquotasAno(pf, 2027);
+  const r = M.calcularDoCusto(800, 0.30, 0.03, h, f);
+  assert.deepEqual(r.erros, []);
+  for (const col of [r.hoje, r.novo]) {
+    assert.equal(M.num(col.custo.plus(col.com).plus(col.lucro)), M.num(col.L), 'custo + comissão + lucro = receita líquida');
+    assert.equal(M.num(col.L.plus(col.icms).plus(col.pis).plus(col.cbs).plus(col.ibs)), M.num(col.P), 'linhas somam o preço');
+    assert.ok(Math.abs(M.num(col.margem) - 0.30) < 0.0001, 'margem de 30% sobre o preço');
+  }
+  assert.deepEqual([M.num(r.hoje.P), M.num(r.novo.P)], [1890.25, 1924.32]);
+  // conferência com a fórmula geral (2027, margem 0, sem comissão = R$ 11,13 para custo 8,30)
+  assert.equal(M.num(M.calcularDoCusto(8.3, 0, 0, h, f).novo.P), 11.13);
+  assert.ok(M.calcularDoCusto(800, 0.6, 0.2, h, f).erros.length, 'margem + comissão impossíveis');
+});
