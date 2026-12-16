@@ -305,11 +305,11 @@
       .concat(linhas.filter((l) => l.ativo && l.sugerido != null && l.status !== 'erro').map((l) => [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.sugerido]));
   }
   function aoaInterno(linhas, cab, rotCor) {
-    const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Cenário atual', 'Cenário futuro', 'Política', 'Base da margem',
-      'Custo atual', 'Custo futuro', 'Desp. fixa %', 'Desp. variável %', 'Preço atual', 'Receita líquida atual', 'Margem atual %', 'Preço sugerido', 'Var. R$', 'Var. %', 'Margem futura %', 'Resultado futuro R$',
-      'k atual', 'k futuro', 'CBS futura R$', 'IBS futuro R$', 'ICMS futuro R$', 'PIS/COFINS futuro R$', 'Status', 'Pendências', 'Mensagens'];
+    const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Política', 'Base da margem',
+      'Custo hoje', 'Custo 2027', 'Desp. fixa %', 'Desp. variável %', 'Preço atual', 'Receita líquida hoje', 'Margem hoje %', 'Preço sugerido (2027)', 'Var. R$', 'Var. %', 'Margem 2027 %', 'Resultado 2027 R$',
+      'k hoje', 'k 2027', 'CBS 2027 R$', 'IBS 2027 R$', 'ICMS 2027 R$', 'PIS/COFINS 2027 R$', 'Status', 'Pendências', 'Mensagens'];
     const rows = linhas.map((l) => { const t = l.escolhido && l.escolhido.trib; return [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.ativo ? 'S' : 'N', l.perfilNome, l.perfilVersao,
-      cab ? cab.anoAtual : '', cab ? cab.anoFuturo : '', ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Preço ao cliente',
+      ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Preço ao cliente',
       l.custoAtual ?? '', l.custoFuturo ?? '', pct(l.desp && l.desp.f0), pct(l.desp && l.desp.v0), l.precoAtual ?? '', l.Latual == null ? '' : Math.round(l.Latual * 100) / 100,
       pct(l.margemAtual), l.sugerido ?? '', l.varR ?? '', pct(l.varP), pct(l.margemFutura), l.resultadoFuturo == null ? '' : Math.round(l.resultadoFuturo * 100) / 100,
       l.aliqAtual && l.aliqAtual.k ? M.num(l.aliqAtual.k) : '', l.aliqFuturo && l.aliqFuturo.k ? M.num(l.aliqFuturo.k) : '',

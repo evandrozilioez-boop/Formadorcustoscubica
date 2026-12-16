@@ -33,11 +33,13 @@ function rfGarantir() {
   // limpa textos de referência que versões anteriores gravaram nos perfis (e nas tabelas salvas)
   const limpar = (p) => { if (!p) return;
     if (p.nome === 'Planilha Simulador IBS/CBS v2') p.nome = 'Padrão';
-    if (typeof p.vigencia === 'string' && /notícias|planilha/i.test(p.vigencia)) p.vigencia = '2026 a 2033';
+    delete p.vigencia;
     delete p.origem; delete p.aviso; };
   DB.reformaPerfis.forEach(limpar); (DB.reformaTabelas || []).forEach((t) => (t.premissas || []).forEach(limpar));
+  // sem transição ano a ano: só hoje e 2027
+  DB.reformaPerfis.forEach((p) => { if ((p.anos || []).length !== 2 || p.params.cbsRef !== undefined || p.vigencia !== undefined) ReformaMotor.normalizarPerfil(p); });
   const c = DB.reformaCfg || (DB.reformaCfg = {});
-  if (!c.anoAtual) c.anoAtual = 2026; if (!c.anoFuturo) c.anoFuturo = 2027;
+  c.anoAtual = 2026; c.anoFuturo = 2027;   // cenários fixos: hoje (regime atual) → 2027
   if (!c.perfilPadraoId || !DB.reformaPerfis.some((p) => p.id === c.perfilPadraoId)) c.perfilPadraoId = DB.reformaPerfis[0].id;
   if (!c.politicaPadrao) c.politicaPadrao = 'B'; if (!c.baseMargemPadrao) c.baseMargemPadrao = 'P';
 }
@@ -67,7 +69,6 @@ function rfGarantirAjuste(m) {
   m.porComb = aj.porComb; return aj;
 }
 function rfHist(acao, campo, novo) { DB.historico.push({ id: uid(), user: SESSION.nome, acao: 'Reforma: ' + acao, campo: campo || '—', ant: '—', novo: novo || '—', data: new Date().toISOString() }); }
-function rfAnos() { const p = DB.reformaPerfis.find((x) => x.id === DB.reformaCfg.perfilPadraoId) || DB.reformaPerfis[0]; return (p.anos || []).map((a) => a.ano); }
 function rfAba(a) { RF.aba = a; render(); }
 
 function viewReforma() {
@@ -90,17 +91,15 @@ function rfFiltrar(linhas) {
 }
 function rfStatusTag(st) { const cor = { ok: 'green', abaixo: 'red', pendente: 'amber', erro: 'red', inativa: '' }[st] || ''; return `<span class="tag ${cor} rf-st-${st}">${ReformaDados.STATUS[st] || st}</span>`; }
 function rfTabTabela() {
-  const ed = can('editar'), c = DB.reformaCfg, anos = rfAnos();
+  const ed = can('editar'), c = DB.reformaCfg;
   const todas = rfLinhas(); const linhas = rfFiltrar(todas); const MODS = RF_MODELOS;
   const porMod = new Map(); linhas.forEach((l) => { if (!porMod.has(l.modeloId)) porMod.set(l.modeloId, []); porMod.get(l.modeloId).push(l); });
   const cont = {}; todas.forEach((l) => { cont[l.status] = (cont[l.status] || 0) + 1; });
   const selAtivas = [...RF.sel].filter((k) => todas.some((l) => l.key === k));
   RF.sel = new Set(selAtivas);
-  const optAno = (v) => anos.map((a) => `<option ${Number(v) === a ? 'selected' : ''}>${a}</option>`).join('');
   let h = `<div class="rf-top card no-print"><div class="bd">
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
-      <div class="field" style="margin:0"><label>Cenário atual</label><select class="inp" onchange="rfSetCfg('anoAtual',+this.value)">${optAno(c.anoAtual)}</select></div>
-      <div class="field" style="margin:0"><label>Cenário futuro</label><select class="inp" onchange="rfSetCfg('anoFuturo',+this.value)">${optAno(c.anoFuturo)}</select></div>
+      <div class="field" style="margin:0"><label>Cenários</label><div class="inp" style="background:var(--surface-2);white-space:nowrap">Hoje → <b>2027</b></div></div>
       <div class="field" style="margin:0;min-width:200px"><label>Perfil fiscal padrão</label><select class="inp" onchange="rfSetCfg('perfilPadraoId',this.value)">${DB.reformaPerfis.map((p) => `<option value="${p.id}" ${p.id === c.perfilPadraoId ? 'selected' : ''}>${rfEsc(p.nome)} (v${p.versao || 1})</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label>Política (tabela)</label><select class="inp" onchange="rfSetCfg('politicaPadrao',this.value)">${Object.entries(RF_POL).map(([k, l]) => `<option value="${k}" ${c.politicaPadrao === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label>Margem sobre</label><select class="inp" onchange="rfSetCfg('baseMargemPadrao',this.value)"><option value="P" ${c.baseMargemPadrao === 'P' ? 'selected' : ''}>Preço ao cliente</option><option value="L" ${c.baseMargemPadrao === 'L' ? 'selected' : ''}>Receita líquida</option></select></div>
@@ -173,8 +172,7 @@ function rfBarraSelecao(ed) {
 function rfMemoriaHTML(l) {
   const N = rfN, tr = (rot, v, cls) => `<tr><td>${rot}</td><td class="num ${cls || ''}">${v}</td></tr>`;
   const aliq = (a, rot) => !a ? '' : (a.erros && a.erros.length ? `<div class="rf-msg-erro">${a.erros.map(rfEsc).join('<br>')}</div>` :
-    `<table class="rf-mini"><tbody>${tr(rot, '')}${tr('ICMS efetivo (t)', rfP(N(a.t)))}${tr('PIS/COFINS (p)', rfP(N(a.p)))}${tr('CBS', rfP(N(a.cbs)))}${tr('IBS', rfP(N(a.ibs)))}
-      ${tr('IBS/CBS somam ao total?', a.somaTotal ? 'sim' : 'não (destaque informativo)')}${tr('IBS/CBS na base do ICMS?', a.naBase ? 'sim' : 'não')}${tr('<b>Fator k</b> (preço ÷ receita líq.)', '<b>' + N(a.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 }) + '</b>')}</tbody></table>`);
+    `<table class="rf-mini"><tbody>${tr(rot, '')}${tr('ICMS efetivo (t)', rfP(N(a.t)))}${tr('PIS/COFINS (p)', rfP(N(a.p)))}${a.somaTotal ? tr('CBS', rfP(N(a.cbs))) + tr('IBS', rfP(N(a.ibs))) + tr('IBS/CBS na base do ICMS?', a.naBase ? 'sim' : 'não') : ''}${tr('<b>Fator k</b> (preço ÷ receita líq.)', '<b>' + N(a.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 }) + '</b>')}</tbody></table>`);
   const ci = l.custoInfo || {}, orig = (x) => x && x.origem ? ` <span class="muted" style="font-size:11px">(${x.origem})</span>` : '';
   const pol = (r, k) => {
     if (!r) return `<td class="muted">—</td>`;
@@ -186,8 +184,8 @@ function rfMemoriaHTML(l) {
       .map(([a, b]) => `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">${a}</span><span>${b}</span></div>`).join('')}</td>`;
   };
   const t = l.escolhido && l.escolhido.trib;
-  const trib = !t ? '' : `<table class="rf-mini"><tbody>${tr('<b>Tributos — cenário futuro (política escolhida)</b>', '')}
-    ${tr('CBS (por fora)' + (t.destaqueInformativo ? ' — destaque informativo' : ''), rfM(N(t.cbs)))}${tr('IBS (por fora)' + (t.destaqueInformativo ? ' — destaque informativo' : ''), rfM(N(t.ibs)))}
+  const trib = !t ? '' : `<table class="rf-mini"><tbody>${tr('<b>Tributos em 2027 (política escolhida)</b>', '')}
+    ${tr('CBS (por fora)', rfM(N(t.cbs)))}${tr('IBS (por fora)', rfM(N(t.ibs)))}
     ${tr('vProd (ICMS e PIS/COFINS por dentro)', rfM(N(t.vProd)))}${tr('Base do ICMS', rfM(N(t.baseIcms)))}${tr('ICMS', rfM(N(t.icms)))}${tr('PIS/COFINS', rfM(N(t.pisCofins)))}
     ${tr('<b>Preço ao cliente</b>', '<b>' + rfM(N(t.preco)) + '</b>')}${tr('Carga sobre o preço', rfP(N(t.cargaPreco)))}${tr('Custo para o lojista' + (DB.reformaCfg.creditavelCliente ? ' (IBS/CBS creditáveis)' : ''), rfM(N(t.custoLojista)))}</tbody></table>`;
   const at = l.atual;
@@ -199,14 +197,14 @@ function rfMemoriaHTML(l) {
         <table class="rf-mini"><tbody>${tr('<b>Valores usados</b>', '')}${tr('Custo líquido atual' + orig(ci.atual), rfM(l.custoAtual))}${tr('Custo líquido futuro' + orig(ci.futuro), rfM(l.custoFuturo))}
           ${l.ipiRetirado != null ? tr('Preço atual digitado (com IPI)', rfM(l.precoInformado)) + tr('(−) IPI retirado do cálculo', rfM(l.ipiRetirado)) : ''}${tr('Preço atual' + (l.ipiRetirado != null ? ' sem IPI' : ''), rfM(l.precoAtual))}${tr('Desp. fixa atual / futura', `${l.desp.f0 == null ? 'sem informação' : rfP(l.desp.f0)} / ${l.desp.fF == null ? 'sem informação' : rfP(l.desp.fF)}`)}
           ${tr('Desp. variável atual / futura', `${l.desp.v0 == null ? 'sem informação' : rfP(l.desp.v0)} / ${l.desp.vF == null ? 'sem informação' : rfP(l.desp.vF)}`)}${tr('Margem desejada (meta)', rfP(l.meta))}</tbody></table>
-        <div>${aliq(l.aliqAtual, '<b>Cenário atual — ' + DB.reformaCfg.anoAtual + '</b>')}</div>
-        <div>${aliq(l.aliqFuturo, '<b>Cenário futuro — ' + DB.reformaCfg.anoFuturo + '</b>')}</div>
+        <div>${aliq(l.aliqAtual, '<b>Hoje (regime atual)</b>')}</div>
+        <div>${aliq(l.aliqFuturo, '<b>2027 (CBS + IBS)</b>')}</div>
       </div>
       ${l.tipo === 'em_linha' && at ? `<table class="rf-mini" style="margin-top:10px"><tbody>${tr('<b>Hoje, a partir do preço atual</b>', '')}${tr('Receita líquida (preço ÷ k)', rfM(rfN(at.L)))}${tr('Resultado unitário', at.G == null ? 'pendente' : rfM(rfN(at.G)))}${tr('Margem s/ receita líquida', rfP(rfN(at.mL)))}${tr('Margem s/ preço ao cliente', rfP(rfN(at.mP)))}</tbody></table>
-        <div class="muted" style="margin:12px 0 6px;font-size:12.5px"><b>Simulação no cenário futuro</b> — a coluna destacada é a política aplicada a esta linha.</div>
+        <div class="muted" style="margin:12px 0 6px;font-size:12.5px"><b>Simulação em 2027</b> — a coluna destacada é a política aplicada a esta linha.</div>
         <table class="rf-pol"><thead><tr><th>${RF_POL.A}</th><th>${RF_POL.B}</th><th>${RF_POL.C}</th></tr></thead><tbody><tr>${pol(l.rep.A, 'A')}${pol(l.rep.B, 'B')}${pol(l.rep.C, 'C')}</tr></tbody></table>`
       : `<div class="muted" style="margin:12px 0 6px;font-size:12.5px"><b>Produto novo</b> — preço formado por custo + despesas + margem desejada.</div>
-        <table class="rf-pol"><thead><tr><th>Cenário atual (${DB.reformaCfg.anoAtual})</th><th>Cenário futuro (${DB.reformaCfg.anoFuturo}) — preço sugerido</th></tr></thead><tbody><tr>${pol(l.novoAtual, '')}${pol(l.escolhido, l.politica)}</tr></tbody></table>`}
+        <table class="rf-pol"><thead><tr><th>Hoje</th><th>2027 — preço sugerido</th></tr></thead><tbody><tr>${pol(l.novoAtual, '')}${pol(l.escolhido, l.politica)}</tr></tbody></table>`}
       <div style="margin-top:10px">${trib}</div>
     </div></div>`;
 }
@@ -251,40 +249,31 @@ function rfMassaAtivo(v) { if (!can('editar')) return; RF.sel.forEach((k) => { c
 function rfTabParams() {
   const ed = can('editar'), dis = ed ? '' : 'disabled';
   const pf = DB.reformaPerfis.find((p) => p.id === RF.pfSel) || DB.reformaPerfis.find((p) => p.id === DB.reformaCfg.perfilPadraoId) || DB.reformaPerfis[0];
-  RF.pfSel = pf.id; const P = pf.params;
-  const inPct = (k, rot) => `<div class="field"><label>${rot}</label><input class="inp" value="${String(Math.round((P[k] || 0) * 1e6) / 1e4).replace('.', ',')}" ${dis} onchange="rfPfParam('${k}',this.value,true)"></div>`;
-  const uso = ((RF_MODELOS || rfModelos()).reduce((a, m) => a + ReformaDados.variantes(m).filter((v) => (ReformaDados.resolver(m, v.tamanho, v.cor.codigo, 'perfilId').valor || DB.reformaCfg.perfilPadraoId) === pf.id).length, 0));
-  const linhasAno = pf.anos.map((a, i) => { const al = ReformaMotor.aliquotasAno(pf, a.ano); const N = rfN;
-    const sel = (qual, opts) => `<span style="white-space:nowrap"><select class="inp sm" style="width:auto" ${dis} onchange="rfPfAno(${i},'${qual}.tipo',this.value)">${opts.map(([v, l]) => `<option value="${v}" ${a[qual].tipo === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${a[qual].tipo === 'valor' ? `<input class="inp sm" style="width:70px" value="${String(Math.round((a[qual].valor || 0) * 1e6) / 1e4).replace('.', ',')}" ${dis} onchange="rfPfAno(${i},'${qual}.valor',this.value)">%` : ''}</span>`;
-    return `<tr><td><b>${a.ano}</b></td>
-      <td>${sel('cbs', [['valor', 'valor'], ['ref', 'referência'], ['ref_menos_reducao', 'ref. − redução']])}</td>
-      <td>${sel('ibs', [['valor', 'valor'], ['teste', 'teste'], ['ref_x_fracao', 'ref. × fração']])}</td>
-      <td><input class="inp sm" style="width:64px" value="${a.fracaoIbs === 'teste' ? 'teste' : String(Math.round(a.fracaoIbs * 1e4) / 100).replace('.', ',')}" ${dis} onchange="rfPfAno(${i},'fracaoIbs',this.value)"></td>
-      <td><input class="inp sm" style="width:64px" value="${String(Math.round(a.fatorIcms * 1e4) / 100).replace('.', ',')}" ${dis} onchange="rfPfAno(${i},'fatorIcms',this.value)"></td>
-      <td style="text-align:center"><input type="checkbox" ${a.pisVigente ? 'checked' : ''} ${dis} onchange="rfPfAno(${i},'pisVigente',this.checked)"></td>
-      <td style="text-align:center"><input type="checkbox" ${a.somaTotal ? 'checked' : ''} ${dis} onchange="rfPfAno(${i},'somaTotal',this.checked)"></td>
-      ${al.erros.length ? `<td colspan="5" class="rf-msg-erro">${al.erros.map(rfEsc).join('<br>')}</td>` : `<td class="num">${rfP(N(al.cbs))}</td><td class="num">${rfP(N(al.ibs))}</td><td class="num">${rfP(N(al.t))}</td><td class="num">${rfP(N(al.p))}</td><td class="num"><b>${N(al.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 })}</b></td>`}
-      <td class="muted" style="font-size:11px;max-width:260px">${rfEsc(a.obs || '')}</td></tr>`; }).join('');
+  RF.pfSel = pf.id; const P = pf.params, a27 = pf.anos.find((x) => x.ano === 2027) || {};
+  const fmt = (fr) => String(Math.round((Number(fr) || 0) * 1e6) / 1e4).replace('.', ',');
+  const inPct = (rot, val, onch) => `<div class="field"><label>${rot}</label><input class="inp" value="${fmt(val)}" ${dis} onchange="${onch}"></div>`;
+  const uso = ((RF_MODELOS || rfModelos()).reduce((s2, m) => s2 + ReformaDados.variantes(m).filter((v) => (ReformaDados.resolver(m, v.tamanho, v.cor.codigo, 'perfilId').valor || DB.reformaCfg.perfilPadraoId) === pf.id).length, 0));
+  const hoje = ReformaMotor.aliquotasAno(pf, 2026), f27 = ReformaMotor.aliquotasAno(pf, 2027), N = rfN;
+  const k = (a) => a.erros.length ? `<span class="rf-msg-erro">${a.erros.map(rfEsc).join('<br>')}</span>` : N(a.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
   return `<div class="row" style="gap:16px;align-items:flex-start;flex-wrap:wrap">
     <div class="card" style="flex:0 0 260px;max-width:100%"><div class="hd"><h3>Perfis fiscais</h3></div><div class="bd" style="padding:6px">
       ${DB.reformaPerfis.map((p) => `<button class="btn sm" style="display:block;width:100%;text-align:left;margin:3px 0;${p.id === pf.id ? 'border-color:var(--primary);background:var(--primary-weak)' : ''}" onclick="RF.pfSel='${p.id}';render()">${rfEsc(p.nome)}<div class="muted" style="font-size:11px">v${p.versao || 1}${p.id === DB.reformaCfg.perfilPadraoId ? ' · padrão da tabela' : ''}</div></button>`).join('')}
       ${ed ? `<button class="btn sm" style="margin-top:8px" onclick="rfPfNovo(false)">＋ Duplicar este</button> <button class="btn sm" onclick="rfPfNovo(true)">＋ Novo (valores padrão)</button>` : ''}</div></div>
     <div style="flex:1;min-width:320px">
-    <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>${rfEsc(pf.nome)} <span class="tag blue">versão ${pf.versao || 1}</span></h3><div class="desc">Usado por ${uso} variante(s). Alterar o perfil recalcula todas as linhas vinculadas; o preço atual digitado não muda.</div></div>
+    <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>${rfEsc(pf.nome)} <span class="tag blue">versão ${pf.versao || 1}</span></h3><div class="desc">Usado por ${uso} variante(s). Alterar o perfil recalcula todas as linhas vinculadas; o preço atual não muda.</div></div>
       <div class="row" style="gap:6px">${ed ? `<button class="btn sm primary" onclick="rfPfAplicarTudo('${pf.id}')">Aplicar a toda a tabela</button>${DB.reformaPerfis.length > 1 ? `<button class="btn sm danger" onclick="rfPfExcluir('${pf.id}')">🗑</button>` : ''}` : ''}</div></div>
-      <div class="bd">
-        <div class="grid g-3">
-          <div class="field"><label>Nome</label><input class="inp" value="${rfEsc(pf.nome)}" ${dis} onchange="rfPfMeta('nome',this.value)"></div>
-          <div class="field"><label>Vigência</label><input class="inp" value="${rfEsc(pf.vigencia || '')}" ${dis} onchange="rfPfMeta('vigencia',this.value)"></div>
-          ${inPct('cbsRef', 'CBS de referência (%)')}${inPct('ibsRef', 'IBS de referência — 2029+ (%)')}${inPct('reducaoCbs2728', 'Redução da CBS 2027–2028 (p.p. %)')}
-          ${inPct('ibsTeste', 'IBS de teste 2027–2028 (%)')}${inPct('icmsNominal', 'ICMS nominal (%)')}${inPct('reducaoBaseIcms', 'Redução da base do ICMS (%)')}
-          ${inPct('reducaoSetorial', 'Redução setorial IBS/CBS (%)')}${inPct('pisNaoCumulativo', 'PIS/COFINS não cumulativo (%)')}${inPct('pisCumulativo', 'PIS/COFINS cumulativo (%)')}
-          <div class="field"><label>Regime PIS/COFINS (2026)</label><select class="inp" ${dis} onchange="rfPfParam('regimePis',this.value)"><option value="nao_cumulativo" ${P.regimePis !== 'cumulativo' ? 'selected' : ''}>Não cumulativo</option><option value="cumulativo" ${P.regimePis === 'cumulativo' ? 'selected' : ''}>Cumulativo</option></select></div>
-          <div class="field"><label>IBS/CBS entram na base do ICMS (2027+)?</label><select class="inp" ${dis} onchange="rfPfParam('ibsCbsNaBaseIcms',this.value==='S')"><option value="S" ${P.ibsCbsNaBaseIcms ? 'selected' : ''}>Sim</option><option value="N" ${!P.ibsCbsNaBaseIcms ? 'selected' : ''}>Não</option></select></div>
-        </div></div></div>
-    <div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>Transição 2026–2033</h3><div class="desc">Regras de cada ano ligadas às alíquotas de referência. À direita, as alíquotas efetivas após reduções e o fator k.</div></div></div>
-      <div class="bd" style="padding:0;overflow:auto"><table class="rf-tab"><thead><tr><th>Ano</th><th>Regra CBS</th><th>Regra IBS</th><th>Fração IBS (%)</th><th>ICMS (% da alíq.)</th><th>PIS/COFINS vigente</th><th>IBS/CBS somam ao total</th><th>CBS efetiva</th><th>IBS efetivo</th><th>ICMS (t)</th><th>PIS/COFINS (p)</th><th>k</th><th>Observação</th></tr></thead><tbody>${linhasAno}</tbody></table></div></div>
-    <div class="card"><div class="hd"><h3>Histórico de versões</h3></div><div class="bd" style="font-size:12.5px">${(pf.hist || []).slice(-8).reverse().map((x) => `<div>v${x.versao} · ${new Date(x.em).toLocaleString('pt-BR')} · ${rfEsc(x.por)} · ${rfEsc(x.o)}</div>`).join('') || '<span class="muted">Sem alterações.</span>'}</div></div>
+      <div class="bd"><div class="grid g-3"><div class="field"><label>Nome</label><input class="inp" value="${rfEsc(pf.nome)}" ${dis} onchange="rfPfMeta('nome',this.value)"></div></div></div></div>
+    <div class="grid g-2">
+      <div class="card"><div class="hd"><div><h3>Hoje (regime atual)</h3><div class="desc">De onde se parte: o preço atual é lido com estes impostos.</div></div></div>
+        <div class="bd">${inPct('ICMS (%)', P.icmsNominal, "rfPfParam('icmsNominal',this.value,true)")}${inPct('Redução da base do ICMS (%)', P.reducaoBaseIcms, "rfPfParam('reducaoBaseIcms',this.value,true)")}${inPct('PIS/COFINS (%)', P.pisNaoCumulativo, "rfPfParam('pisNaoCumulativo',this.value,true)")}
+          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator k (preço ÷ receita líquida)</span><b>${k(hoje)}</b></div></div></div>
+      <div class="card"><div class="hd"><div><h3>2027</h3><div class="desc">CBS e IBS por fora; PIS/COFINS extintos; ICMS como hoje.</div></div></div>
+        <div class="bd">${inPct('CBS (%)', a27.cbs && a27.cbs.valor, "rfPf2027('cbs',this.value)")}${inPct('IBS (%)', a27.ibs && a27.ibs.valor, "rfPf2027('ibs',this.value)")}${inPct('Redução setorial de IBS/CBS (%)', P.reducaoSetorial, "rfPfParam('reducaoSetorial',this.value,true)")}
+          <div class="field"><label>IBS/CBS entram na base do ICMS?</label><select class="inp" ${dis} onchange="rfPfParam('ibsCbsNaBaseIcms',this.value==='S')"><option value="S" ${P.ibsCbsNaBaseIcms ? 'selected' : ''}>Sim</option><option value="N" ${!P.ibsCbsNaBaseIcms ? 'selected' : ''}>Não</option></select></div>
+          ${f27.erros.length ? '' : `<div class="row" style="justify-content:space-between"><span class="muted">CBS / IBS efetivas (após redução)</span><span>${rfP(N(f27.cbs))} / ${rfP(N(f27.ibs))}</span></div>`}
+          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator k (preço ÷ receita líquida)</span><b>${k(f27)}</b></div></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><div class="hd"><h3>Histórico de versões</h3></div><div class="bd" style="font-size:12.5px">${(pf.hist || []).slice(-8).reverse().map((x) => `<div>v${x.versao} · ${new Date(x.em).toLocaleString('pt-BR')} · ${rfEsc(x.por)} · ${rfEsc(x.o)}</div>`).join('') || '<span class="muted">Sem alterações.</span>'}</div></div>
     </div></div>`;
 }
 function rfPfAtual() { return DB.reformaPerfis.find((p) => p.id === RF.pfSel); }
@@ -295,14 +284,11 @@ function rfPfParam(k, v, ehPct) {
   pf.params[k] = val; rfPfVersao(pf, k + ' = ' + (ehPct ? v + '%' : v)); rfHist('perfil fiscal alterado', pf.nome, k); save(); render();
 }
 function rfPfMeta(k, v) { if (!can('editar')) return; const pf = rfPfAtual(); pf[k] = String(v).trim(); save(); render(); }
-function rfPfAno(i, k, v) {
-  if (!can('editar')) return; const pf = rfPfAtual(); const a = pf.anos[i];
-  if (k === 'pisVigente' || k === 'somaTotal') a[k] = !!v;
-  else if (k === 'fracaoIbs' && String(v).trim().toLowerCase() === 'teste') a.fracaoIbs = 'teste';
-  else if (k === 'cbs.tipo' || k === 'ibs.tipo') { const q = k.split('.')[0]; a[q] = { tipo: v, valor: a[q].valor || 0 }; }
-  else { const n = ReformaDados.numBR(v); if (n === null || isNaN(n)) { alert('Valor inválido.'); render(); return; } const fr = ReformaMotor.num(ReformaMotor.d(n).div(100));
-    if (k.endsWith('.valor')) a[k.split('.')[0]].valor = fr; else a[k] = fr; }
-  rfPfVersao(pf, a.ano + ': ' + k + ' = ' + v); save(); render();
+function rfPf2027(qual, v) {
+  if (!can('editar')) return; const pf = rfPfAtual(); const a = pf.anos.find((x) => x.ano === 2027); if (!a) return;
+  const n = ReformaDados.numBR(v); if (n === null || isNaN(n) || n < 0) { alert('Percentual inválido.'); render(); return; }
+  a[qual] = { tipo: 'valor', valor: ReformaMotor.num(ReformaMotor.d(n).div(100)) };
+  rfPfVersao(pf, '2027: ' + qual.toUpperCase() + ' = ' + v + '%'); rfHist('perfil fiscal alterado', pf.nome, qual); save(); render();
 }
 function rfPfNovo(padrao) {
   if (!can('editar')) return; const base = padrao ? ReformaMotor.perfilPadrao() : JSON.parse(JSON.stringify(rfPfAtual()));
@@ -332,7 +318,7 @@ function rfExportar(tipo, soSel) {
 
 /* ======================= TABELAS SALVAS ======================= */
 function rfSalvarTabela() {
-  if (!can('editar')) return; const nome = prompt('Nome da tabela (ex.: Tabela B2B 2027 — preservar margem):', `Tabela ${DB.reformaCfg.anoFuturo} — ${RF_POL[DB.reformaCfg.politicaPadrao]}`); if (nome === null) return;
+  if (!can('editar')) return; const nome = prompt('Nome da tabela (ex.: Tabela B2B 2027 — preservar margem):', `Tabela 2027 — ${RF_POL[DB.reformaCfg.politicaPadrao]}`); if (nome === null) return;
   const linhas = rfLinhas(), usados = [...new Set(linhas.map((l) => l.perfilId))];
   const enxuta = (l) => ({ key: l.key, skuReal: l.skuReal, skuBase: l.skuBase, modelo: l.modelo, tamanho: l.tamanho, cor: l.cor, ativo: l.ativo, perfilId: l.perfilId, perfilNome: l.perfilNome, perfilVersao: l.perfilVersao,
     politica: l.politica, base: l.base, tipo: l.tipo, custoAtual: l.custoAtual, custoFuturo: l.custoFuturo, desp: l.desp, precoAtual: l.precoAtual, Latual: l.Latual, margemAtual: l.margemAtual, meta: l.meta,
@@ -347,17 +333,17 @@ function rfTabSalvas() {
   if (RF.aberta) {
     const t = RF.aberta;
     const rows = t.linhas.map((l) => `<tr class="${l.ativo ? '' : 'rf-inativa'}"><td>${rfEsc(l.skuReal || l.skuBase)}</td><td>${rfEsc(l.modelo)}</td><td>${rfEsc(l.tamanho)}</td><td>${rfEsc(l.cor.nome || '—')}</td><td class="num">${rfM(l.custoAtual)}</td><td class="num">${rfM(l.precoAtual)}</td><td class="num">${rfP(l.margemAtual)}</td><td class="num"><b>${rfM(l.sugerido)}</b></td><td class="num">${l.varR == null ? '—' : rfM(l.varR)}</td><td class="num">${rfP(l.varP)}</td><td class="num">${rfP(l.margemFutura)}</td><td>${rfStatusTag(l.status)}</td></tr>`).join('');
-    return `<div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>📄 ${rfEsc(t.nome)}</h3><div class="desc">Salva em ${new Date(t.em).toLocaleString('pt-BR')} por ${rfEsc(t.por)} · cenário ${t.cfg.anoAtual} → ${t.cfg.anoFuturo} · ${rfEsc(RF_POL[t.cfg.politicaPadrao] || '')} · premissas: ${t.premissas.map((p) => rfEsc(p.nome) + ' v' + p.versao).join(', ')}</div></div>
+    return `<div class="card" style="margin-bottom:14px"><div class="hd"><div><h3>📄 ${rfEsc(t.nome)}</h3><div class="desc">Salva em ${new Date(t.em).toLocaleString('pt-BR')} por ${rfEsc(t.por)} · hoje → 2027 · ${rfEsc(RF_POL[t.cfg.politicaPadrao] || '')} · premissas: ${t.premissas.map((p) => rfEsc(p.nome) + ' v' + p.versao).join(', ')}</div></div>
       <div class="row" style="gap:6px"><button class="btn sm" onclick="rfExportar('comercial')">⬇ Comercial</button><button class="btn sm" onclick="rfExportar('interno')">⬇ Interno</button>${ed ? `<button class="btn sm" onclick="rfRestaurarCenario()">Usar este cenário na tabela</button>` : ''}<button class="btn sm" onclick="rfFecharTabela()">✕ Fechar</button></div></div>
       <div class="bd" style="padding:0;max-height:70vh;overflow:auto"><table class="rf-tab"><thead><tr><th>SKU</th><th>Modelo</th><th>Tamanho</th><th>Tecido / medida</th><th>Custo</th><th>Preço atual</th><th>Margem atual</th><th>Preço sugerido</th><th>Var. R$</th><th>Var. %</th><th>Margem futura</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   return `<div class="card"><div class="hd"><div><h3>Tabelas salvas</h3><div class="desc">Cada tabela guarda os preços calculados e a versão das premissas fiscais usadas.</div></div>${ed ? `<button class="btn sm primary" onclick="rfSalvarTabela()">💾 Salvar tabela atual</button>` : ''}</div>
     <div class="bd" style="padding:0"><table class="rf-tab"><thead><tr><th>Nome</th><th>Salva em</th><th>Por</th><th>Cenário</th><th>Premissas</th><th>Linhas</th><th></th></tr></thead><tbody>
-    ${T.map((t) => `<tr><td><b>${rfEsc(t.nome)}</b></td><td>${new Date(t.em).toLocaleString('pt-BR')}</td><td>${rfEsc(t.por)}</td><td>${t.cfg.anoAtual} → ${t.cfg.anoFuturo} · ${rfEsc((RF_POL[t.cfg.politicaPadrao] || '').split(' · ')[1] || '')}</td><td>${t.premissas.map((p) => rfEsc(p.nome) + ' v' + p.versao).join(', ')}</td><td>${t.linhas.length}</td>
+    ${T.map((t) => `<tr><td><b>${rfEsc(t.nome)}</b></td><td>${new Date(t.em).toLocaleString('pt-BR')}</td><td>${rfEsc(t.por)}</td><td>Hoje → 2027 · ${rfEsc((RF_POL[t.cfg.politicaPadrao] || '').split(' · ')[1] || '')}</td><td>${t.premissas.map((p) => rfEsc(p.nome) + ' v' + p.versao).join(', ')}</td><td>${t.linhas.length}</td>
       <td style="white-space:nowrap"><button class="btn sm primary" onclick="rfAbrirTabela('${t.id}')">Abrir</button>${ed ? ` <button class="btn sm danger" onclick="rfExcluirTabela('${t.id}')">🗑</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted" style="padding:16px">Nenhuma tabela salva.</td></tr>'}</tbody></table></div></div>`;
 }
 function rfAbrirTabela(id) { RF.aberta = DB.reformaTabelas.find((t) => t.id === id) || null; render(); }
 function rfFecharTabela() { RF.aberta = null; render(); }
-function rfRestaurarCenario() { if (!can('editar') || !RF.aberta) return; const c = RF.aberta.cfg; ['anoAtual', 'anoFuturo', 'politicaPadrao', 'baseMargemPadrao', 'creditavelCliente'].forEach((k) => { if (c[k] !== undefined) DB.reformaCfg[k] = c[k]; });
+function rfRestaurarCenario() { if (!can('editar') || !RF.aberta) return; const c = RF.aberta.cfg; ['politicaPadrao', 'baseMargemPadrao', 'creditavelCliente'].forEach((k) => { if (c[k] !== undefined) DB.reformaCfg[k] = c[k]; });
   if (DB.reformaPerfis.some((p) => p.id === c.perfilPadraoId)) DB.reformaCfg.perfilPadraoId = c.perfilPadraoId; RF.aberta = null; RF.aba = 'tabela'; save(); render(); }
 function rfExcluirTabela(id) { const t = DB.reformaTabelas.find((x) => x.id === id); if (!t || !confirm(`Excluir a tabela salva "${t.nome}"?`)) return; DB.reformaTabelas = DB.reformaTabelas.filter((x) => x.id !== id); save(); render(); }
