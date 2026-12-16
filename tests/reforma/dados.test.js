@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const M = require('../../public/reforma/motor.js');
 const R = require('../../public/reforma/dados.js');
 
-const perfil = Object.assign(M.perfilPlanilha(), { id: 'pf1', versao: 1 });
+const perfil = Object.assign(M.perfilPadrao(), { id: 'pf1', versao: 1 });
 const ctx = (extra) => Object.assign({ perfis: { pf1: perfil }, perfilPadraoId: 'pf1', anoAtual: 2026, anoFuturo: 2027, politicaPadrao: 'B', baseMargemPadrao: 'P' }, extra || {});
 const grade = (o) => R.novoModelo(Object.assign({ skuBase: '00123', modelo: 'Sofá Verona', tamanhos: ['1,60', '1,80', '2,00', '2,20'], cores: [{ codigo: '010', nome: 'Cinza' }, { codigo: '020', nome: 'Bege' }, { codigo: '030', nome: 'Azul' }, { codigo: '040', nome: 'Verde' }] }, o || {}));
 
@@ -57,11 +57,11 @@ test('custo: líquido apurado, pela compra (só aí deduz créditos) e futuro co
   R.definir(m, { tipo: 'todas' }, 'custoFuturo', 9.1);
   assert.equal(R.custo(m, '1,80', '010', 'futuro').valor, 9.1);
   m.custoModo = 'compra';
-  R.definir(m, { tipo: 'todas' }, 'compraAtual', { valor: 11.3, credIcms: 1.7, credIbsCbs: 1.3, credPis: 0, frete: 0, outros: 0 }); // planilha E4:E9 → 8,30
+  R.definir(m, { tipo: 'todas' }, 'compraAtual', { valor: 11.3, credIcms: 1.7, credIbsCbs: 1.3, credPis: 0, frete: 0, outros: 0 }); // 11,30 − 1,70 − 1,30 = 8,30
   assert.equal(R.custo(m, '1,80', '010', 'atual').valor, 8.3);
 });
 
-test('produto novo: custo + despesas + margem → preço (Simulador 2027 = R$ 11,13 com margem 0)', () => {
+test('produto novo: custo + despesas + margem → preço (2027 = R$ 11,13 com margem 0)', () => {
   const m = grade({ tamanhos: ['1,80'], cores: [{ codigo: '010' }] });
   R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'margem', 0);
   R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0);
@@ -90,7 +90,7 @@ test('políticas A/B/C na linha e pendências (despesa sem informação, preço 
 });
 
 test('recálculo em lote ao mudar o perfil: todas as linhas vinculadas, sem mexer no preço atual digitado', () => {
-  const pf2 = Object.assign(M.perfilPlanilha(), { id: 'pf2', nome: 'SP 18%', versao: 1 }); pf2.params.icmsNominal = 0.18;
+  const pf2 = Object.assign(M.perfilPadrao(), { id: 'pf2', nome: 'SP 18%', versao: 1 }); pf2.params.icmsNominal = 0.18;
   const ms = [grade(), grade({ skuBase: '00456', modelo: 'Sofá Roma' })];
   ms.forEach((m) => { R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'precoAtual', 16.41); R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0); });
   R.definir(ms[1], { tipo: 'todas' }, 'perfilId', 'pf2');   // aplica o perfil 2 ao grupo do modelo 00456
@@ -143,4 +143,34 @@ test('importação XLSX: códigos como texto preservam zeros à esquerda', () =>
   const aoa = XLSX.utils.sheet_to_json(ws2, { header: 1, raw: false, defval: '' });
   const prev = R.validarImportacao(aoa, []);
   assert.equal(prev.linhas[0].dados.skuBase, '00123'); assert.equal(prev.linhas[0].dados.corCodigo, '010'); assert.equal(prev.linhas[0].dados.precoAtual, 1990);
+});
+
+test('itens da Precificação: produtos/variações, custo e preço da Precificação, despesas do markup, ajuste só na Reforma', () => {
+  const produtos = [
+    { id: 'p1', codigo: 'SOF-VER', modelo: 'Sofá Verona', familia: 'Sofás', variacoes: [
+      { id: 'v1', tamanho: '1,80', tecido: 'A', custoTotal: 8.3, precoManual: 16.41 },
+      { id: 'v2', tamanho: '1,80', tecido: 'B', custoTotal: 8.3, precoManual: '' , margemVar: 30 },
+      { id: 'v3', tamanho: '2,00', tecido: 'A', custoTotal: 0 } ] },          // grade incompleta (sem 2,00 B)
+    { id: 'p2', codigo: 'COL-01', modelo: 'Colchão', familia: 'Colchões', variacoes: [{ id: 'c1', tamanho: 'Casal', tecido: '—', medida: 'Casal', custoTotal: 500, precoManual: 990 }] } ];
+  const ajustes = [];
+  const op = { precoDe: (v) => (Number(v.precoManual) > 0 ? Number(v.precoManual) : (v.custoTotal > 0 ? 20 : 0)), despVar: 0, margemPadrao: 0.25, ajustes };
+  const ms = R.modelosDeProdutos(produtos, op);
+  const linhas = R.calcularTudo(ms, ctx());
+  assert.equal(linhas.length, 4, 'só as variações que existem');
+  const l1 = linhas.find((l) => l.variacaoId === 'v1');
+  assert.deepEqual([l1.skuBase, l1.tamanho, l1.cor.nome, l1.custoAtual, l1.precoAtual, l1.sugerido], ['SOF-VER', '1,80', 'Classe A', 8.3, 16.41, 16.66]);
+  assert.equal(R.resolver(ms[0], '1,80', 'A', 'precoAtual').origem, 'Precificação');
+  assert.equal(R.resolver(ms[0], '1,80', 'A', 'despVar').origem, 'markup ativo');
+  assert.equal(linhas.find((l) => l.variacaoId === 'v2').meta, 0.3, 'margem da variação na Precificação');
+  assert.equal(linhas.find((l) => l.variacaoId === 'v3').status, 'pendente', 'sem custo: pendente');
+  assert.equal(linhas.find((l) => l.variacaoId === 'c1').cor.nome, '', 'colchão: sem classe de tecido');
+  // ajuste na Reforma (por variação) sobrescreve sem tocar a Precificação
+  ajustes.push({ id: 'p1', porComb: {} });
+  const ms2 = R.modelosDeProdutos(produtos, op);
+  R.definir(ms2[0], { tipo: 'comb', tamanho: '1,80', cor: 'A' }, 'custoFuturo', 9);
+  assert.equal(ajustes[0].porComb['p1|1,80|A'].custoFuturo, 9, 'ajuste gravado no registro da Reforma');
+  assert.equal(produtos[0].variacoes[0].custoTotal, 8.3, 'Precificação intacta');
+  const l1b = R.calcularTudo(ms2, ctx()).find((l) => l.variacaoId === 'v1');
+  assert.deepEqual([l1b.custoAtual, l1b.custoFuturo], [8.3, 9]);
+  assert.equal(R.aoaComercial(R.calcularTudo(ms2, ctx()), 'Tecido')[1][0], 'SOF-VER', 'SKU do produto na exportação');
 });

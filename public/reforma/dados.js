@@ -45,9 +45,10 @@
   }
 
   function variantes(m) {
-    const out = [];
+    const out = []; const so = m.somente ? new Set(m.somente) : null;
     m.tamanhos.forEach((tz) => m.cores.forEach((c) => {
       const k = chave(m.skuBase, tz, c.codigo);
+      if (so && !so.has(k)) return;
       out.push({ key: k, skuBase: m.skuBase, tamanho: tz, cor: c, skuReal: m.skuReal[k] || '', ativo: ativa(m, tz, c.codigo) });
     }));
     return out;
@@ -56,7 +57,7 @@
   // valor do campo com a origem (de onde veio)
   function resolverBruto(m, tz, cor, campo) {
     const k = chave(m.skuBase, tz, cor);
-    const niveis = [['combinação', m.porComb[k]], ['tamanho', m.porTamanho[tz]], ['cor', m.porCor[cor]], ['modelo', m.padrao]];
+    const niveis = [['combinação', m.porComb[k]], ['tamanho', m.porTamanho[tz]], ['cor', m.porCor[cor]], [m.rotuloExterno || 'externo', m.externo && m.externo[k]], [m.rotuloPadrao || 'modelo', m.padrao]];
     for (const [origem, obj] of niveis) if (obj && Object.prototype.hasOwnProperty.call(obj, campo) && obj[campo] !== undefined) return { valor: obj[campo], origem };
     return { valor: null, origem: null };
   }
@@ -114,7 +115,7 @@
     const perfil = ctx.perfis[perfilId];
     const base = m.baseMargem || ctx.baseMargemPadrao || 'P';
     const politica = R('politica').valor || ctx.politicaPadrao || 'B';
-    const linha = { key: v.key, skuBase: m.skuBase, skuReal: v.skuReal, modelo: m.modelo, modeloId: m.id, tamanho: v.tamanho, cor: v.cor, ativo: v.ativo,
+    const linha = { key: v.key, skuBase: m.skuExibir || m.skuBase, skuReal: v.skuReal, modelo: m.modelo, modeloId: m.id, produtoId: m.produtoId || null, variacaoId: m.varIds ? m.varIds[v.key] : null, tamanho: v.tamanho, cor: v.cor, ativo: v.ativo,
       perfilId, perfilNome: perfil ? perfil.nome : '—', perfilVersao: perfil ? (perfil.versao || 1) : null, base, politica, erros: [], avisos: [], pendencias: [] };
     const cA = custo(m, v.tamanho, v.cor.codigo, 'atual'), cF = custo(m, v.tamanho, v.cor.codigo, 'futuro');
     const num = (x) => (vazio(x) ? null : Number(x));
@@ -174,6 +175,32 @@
   }
 
   function calcularTudo(modelos, ctx) { const out = []; modelos.forEach((m) => variantes(m).forEach((v) => out.push(calcular(m, v, ctx)))); return out; }
+
+  /* ---------- Itens da Precificação (produtos e variações) → modelos da Reforma ----------
+     produtos: DB.produtos. op = { precoDe(v) → preço atual (R$), despVar (fração), margemPadrao (fração), ajustes: [{id, porComb}] }
+     Custo e preço vêm da Precificação; a Reforma pode sobrescrever por variação (ajustes). */
+  function modelosDeProdutos(produtos, op) {
+    const tec = (v) => (v.tecido && v.tecido !== '—') ? String(v.tecido) : '—';
+    return (produtos || []).map((p) => {
+      const aj = (op.ajustes || []).find((a) => a.id === p.id);
+      const tams = [...new Set(p.variacoes.map((v) => String(v.tamanho)))], tecs = [...new Set(p.variacoes.map(tec))];
+      const m = novoModelo({ id: 'p:' + p.id, skuBase: p.id, modelo: p.modelo, tamanhos: tams, cores: tecs.map((t) => ({ codigo: t, nome: t === '—' ? '' : 'Classe ' + t })) });
+      m.tamanhos = tams; m.cores = tecs.map((t) => ({ codigo: t, nome: t === '—' ? '' : 'Classe ' + t }));   // sem o limite 4×4 do catálogo próprio
+      m.skuExibir = p.codigo; m.produtoId = p.id; m.familia = p.familia; m.baseMargem = 'P';
+      m.rotuloExterno = 'Precificação'; m.rotuloPadrao = 'markup ativo';
+      m.padrao = { despFixa: 0, despVar: op.despVar, margem: op.margemPadrao };
+      m.porComb = aj ? aj.porComb : {};
+      m.externo = {}; m.somente = []; m.varIds = {};
+      p.variacoes.forEach((v) => {
+        const k = chave(p.id, v.tamanho, tec(v)); m.somente.push(k); m.varIds[k] = v.id;
+        const e = {}; const c = Number(v.custoTotal); if (isFinite(c) && c > 0) e.custoAtual = c;
+        const pr = op.precoDe ? Number(op.precoDe(v)) : 0; if (isFinite(pr) && pr > 0) e.precoAtual = M.num(M.centavos(pr));
+        if (v.margemVar !== '' && v.margemVar != null && isFinite(Number(v.margemVar))) e.margem = M.num(M.d(v.margemVar).div(100));
+        m.externo[k] = e;
+      });
+      return m;
+    });
+  }
 
   /* ---------- Números em formato brasileiro ---------- */
   function numBR(s) {
@@ -272,16 +299,16 @@
 
   /* ---------- Exportação (matrizes de valores puros) ---------- */
   const pct = (x) => (x == null ? '' : Math.round(x * 10000) / 100);
-  const corTxt = (c) => c.codigo + (c.nome ? ' — ' + c.nome : '');
-  function aoaComercial(linhas) {
-    return [['SKU', 'SKU base', 'Modelo', 'Tamanho', 'Cor', 'Preço de tabela (R$)']]
-      .concat(linhas.filter((l) => l.ativo && l.sugerido != null && l.status !== 'erro').map((l) => [l.skuReal || l.key, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.sugerido]));
+  const corTxt = (c) => c.nome || c.codigo;
+  function aoaComercial(linhas, rotCor) {
+    return [['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Preço de tabela (R$)']]
+      .concat(linhas.filter((l) => l.ativo && l.sugerido != null && l.status !== 'erro').map((l) => [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.sugerido]));
   }
-  function aoaInterno(linhas, cab) {
-    const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Cenário atual', 'Cenário futuro', 'Política', 'Base da margem',
+  function aoaInterno(linhas, cab, rotCor) {
+    const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Cenário atual', 'Cenário futuro', 'Política', 'Base da margem',
       'Custo atual', 'Custo futuro', 'Desp. fixa %', 'Desp. variável %', 'Preço atual', 'Receita líquida atual', 'Margem atual %', 'Preço sugerido', 'Var. R$', 'Var. %', 'Margem futura %', 'Resultado futuro R$',
       'k atual', 'k futuro', 'CBS futura R$', 'IBS futuro R$', 'ICMS futuro R$', 'PIS/COFINS futuro R$', 'Status', 'Pendências', 'Mensagens'];
-    const rows = linhas.map((l) => { const t = l.escolhido && l.escolhido.trib; return [l.skuReal || l.key, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.ativo ? 'S' : 'N', l.perfilNome, l.perfilVersao,
+    const rows = linhas.map((l) => { const t = l.escolhido && l.escolhido.trib; return [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.ativo ? 'S' : 'N', l.perfilNome, l.perfilVersao,
       cab ? cab.anoAtual : '', cab ? cab.anoFuturo : '', ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Preço ao cliente',
       l.custoAtual ?? '', l.custoFuturo ?? '', pct(l.desp && l.desp.f0), pct(l.desp && l.desp.v0), l.precoAtual ?? '', l.Latual == null ? '' : Math.round(l.Latual * 100) / 100,
       pct(l.margemAtual), l.sugerido ?? '', l.varR ?? '', pct(l.varP), pct(l.margemFutura), l.resultadoFuturo == null ? '' : Math.round(l.resultadoFuturo * 100) / 100,
@@ -292,5 +319,5 @@
   }
 
   return { MAX_TAM, MAX_COR, CAMPOS, COMPRA, COLUNAS, ROT_POL, STATUS, chave, novoModelo, variantes, resolver, ativa, definir, limparSobrescritas, custo,
-    calcular, calcularTudo, numBR, lerCSV, validarImportacao, aplicarImportacao, modeloImportacao, aoaComercial, aoaInterno };
+    calcular, calcularTudo, modelosDeProdutos, numBR, lerCSV, validarImportacao, aplicarImportacao, modeloImportacao, aoaComercial, aoaInterno };
 });
