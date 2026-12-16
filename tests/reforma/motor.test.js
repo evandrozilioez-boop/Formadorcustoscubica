@@ -22,25 +22,32 @@ test('Casos publicados de formação de preço com ICMS e IBS/CBS', () => {
   assert.equal(M.num(M.centavos(M.d(L).times(a3.k))), 53135.03);
 });
 
-test('Transição 2026–2033 — k e preço ano a ano', () => {
-  const esperado = { // k e preço ao cliente por ano — custo 8,30, margem 0, despesas 0
-    2026: [1.3276245477778885, 11.019283746556475], 2027: [1.3409638554216867, 11.130000000000003], 2028: [1.3409638554216867, 11.130000000000003],
-    2029: [1.3361275088547815, 11.08985832349469], 2030: [1.3314814814814817, 11.051296296296298], 2031: [1.3270147559591374, 11.01422247446084],
-    2032: [1.3227171492204899, 10.978552338530067], 2033: [1.3, 10.790000000000001] };
+test('Hoje e 2027 — k e preço', () => {
+  const esperado = { 2026: [1.3276245477778885, 11.019283746556475], 2027: [1.3409638554216867, 11.130000000000003] }; // custo 8,30, margem 0, despesas 0
   for (const [ano, [k, P]] of Object.entries(esperado)) {
     const a = M.aliquotasAno(perfil, ano);
     assert.deepEqual(a.erros, [], 'sem erros ' + ano);
     near(a.k, k, 1e-12, 'k ' + ano);
-    const t = M.tributos(C, a);
-    near(t.preco, P, 1e-9, 'preço ' + ano);
+    near(M.tributos(C, a).preco, P, 1e-9, 'preço ' + ano);
   }
-  // detalhes de 2026 (PIS/COFINS por dentro) e 2029
+  assert.deepEqual(perfil.anos.map((a) => a.ano), [2026, 2027], 'sem transição ano a ano');
   const t26 = M.tributos(C, M.aliquotasAno(perfil, 2026));
-  near(t26.icms, 1.8732782369146008, 1e-12, 'ICMS 2026'); near(t26.pisCofins, 0.8460055096418734, 1e-12, 'PIS/COFINS 2026');
-  assert.equal(t26.destaqueInformativo, true); near(t26.cbs, 0.0747, 1e-12, 'CBS informativa 2026');
-  near(t26.cargaPreco, 0.24677500000000002, 1e-12, 'carga 2026');
-  const t29 = M.tributos(C, M.aliquotasAno(perfil, 2029));
-  near(t29.vProd, 9.99674832349469, 1e-12, 'vProd 2029'); near(t29.icms, 1.696748323494688, 1e-12, 'ICMS 2029'); near(t29.ibs, 0.15521, 1e-12, 'IBS 2029');
+  near(t26.icms, 1.8732782369146008, 1e-12, 'ICMS hoje'); near(t26.pisCofins, 0.8460055096418734, 1e-12, 'PIS/COFINS hoje');
+  near(t26.cargaPreco, 0.24677500000000002, 1e-12, 'carga hoje');
+});
+
+test('perfil antigo com transição ano a ano é convertido para hoje + 2027 sem mudar o cálculo', () => {
+  const antigo = { nome: 'X', vigencia: '2026 a 2033', params: { cbsRef: 0.113, ibsRef: 0.187, reducaoCbs2728: 0.001, ibsTeste: 0.001, pisNaoCumulativo: 0.0925, pisCumulativo: 0.0365, regimePis: 'nao_cumulativo', icmsNominal: 0.17, reducaoBaseIcms: 0, reducaoSetorial: 0, ibsCbsNaBaseIcms: true },
+    anos: [{ ano: 2026, fracaoIbs: 'teste', cbs: { tipo: 'valor', valor: 0.009 }, ibs: { tipo: 'valor', valor: 0.001 }, fatorIcms: 1, pisVigente: true, somaTotal: false },
+      { ano: 2027, fracaoIbs: 'teste', cbs: { tipo: 'ref_menos_reducao' }, ibs: { tipo: 'teste' }, fatorIcms: 1, pisVigente: false, somaTotal: true },
+      { ano: 2029, fracaoIbs: 0.1, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0.9, pisVigente: false, somaTotal: true }] };
+  const antes = M.reprecificar({ P: 16.41, C, f: 0, v: 0 }, { C, f: 0, v: 0 }, 'P', M.aliquotasAno(antigo, 2026), M.aliquotasAno(antigo, 2027));
+  M.normalizarPerfil(antigo);
+  assert.deepEqual(antigo.anos.map((a) => a.ano), [2026, 2027]);
+  assert.deepEqual([antigo.anos[1].cbs, antigo.anos[1].ibs], [{ tipo: 'valor', valor: 0.112 }, { tipo: 'valor', valor: 0.001 }]);
+  assert.ok(antigo.params.cbsRef === undefined && antigo.vigencia === undefined, 'sem parâmetros de transição');
+  const depois = M.reprecificar({ P: 16.41, C, f: 0, v: 0 }, { C, f: 0, v: 0 }, 'P', M.aliquotasAno(antigo, 2026), M.aliquotasAno(antigo, 2027));
+  assert.deepEqual(['A', 'B', 'C'].map((k) => M.num(depois[k].P)), ['A', 'B', 'C'].map((k) => M.num(antes[k].P)));
 });
 
 test('2027 — preço formado R$ 11,13 e conferências', () => {

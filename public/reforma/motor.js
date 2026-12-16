@@ -1,8 +1,8 @@
 /* ============================================================
-   PRECIFICAÇÃO REFORMA — MOTOR DE CÁLCULO (IBS/CBS, transição 2026–2033)
+   PRECIFICAÇÃO REFORMA — MOTOR DE CÁLCULO (hoje × 2027 com IBS/CBS)
    Puro: sem tela e sem dados. Percentuais SEMPRE em fração (0,17 = 17%).
    Aritmética decimal (decimal.js).
-     t = ICMS nominal × (1 − redução da base) × fator anual
+     t = ICMS nominal × (1 − redução da base)
      p = PIS/COFINS aplicável (só onde vigente)          r = IBS efetivo + CBS efetiva
      k = P / L:
        IBS/CBS não somam ao total ............ k = 1 / [(1 − t)(1 − p)]
@@ -25,37 +25,39 @@
   const n = (x) => (x == null ? null : x.toNumber());
   const vazio = (x) => x === null || x === undefined || x === '' || (typeof x === 'number' && !isFinite(x));
 
-  /* ---------- Perfil fiscal padrão (transição 2026–2033) ---------- */
+  /* ---------- Perfil fiscal padrão: hoje (regime atual) e 2027 ---------- */
+  // 2026 = regime atual: ICMS + PIS/COFINS por dentro; CBS/IBS só destacados (não somam ao preço).
+  // 2027 = CBS + IBS por fora, PIS/COFINS extintos, ICMS integral.
   function perfilPadrao() {
     return {
       nome: 'Padrão',
-      vigencia: '2026 a 2033',
-      params: {
-        cbsRef: 0.113,
-        ibsRef: 0.187,
-        reducaoCbs2728: 0.001,
-        ibsTeste: 0.001,
-        pisNaoCumulativo: 0.0925,
-        pisCumulativo: 0.0365,
-        regimePis: 'nao_cumulativo',
-        icmsNominal: 0.17,
-        reducaoBaseIcms: 0,
-        reducaoSetorial: 0,
-        ibsCbsNaBaseIcms: true,
-      },
-      // Regras de cada ano. cbs/ibs: {tipo:'valor', valor} | {tipo:'ref'} | {tipo:'ref_menos_reducao'} | {tipo:'teste'} | {tipo:'ref_x_fracao'}
+      params: { pisNaoCumulativo: 0.0925, regimePis: 'nao_cumulativo', icmsNominal: 0.17, reducaoBaseIcms: 0, reducaoSetorial: 0, ibsCbsNaBaseIcms: true },
       anos: [
-        { ano: 2026, fracaoIbs: 'teste', cbs: { tipo: 'valor', valor: 0.009 }, ibs: { tipo: 'valor', valor: 0.001 }, fatorIcms: 1, pisVigente: true, somaTotal: false, obs: 'Ano-teste: 0,9% CBS + 0,1% IBS destacados e compensados com PIS/COFINS. Não somam ao total da nota nem entram na base do ICMS.' },
-        { ano: 2027, fracaoIbs: 'teste', cbs: { tipo: 'ref_menos_reducao' }, ibs: { tipo: 'teste' }, fatorIcms: 1, pisVigente: false, somaTotal: true, obs: 'CBS = referência − 0,1 p.p.; PIS/COFINS extintos; IBS 0,1%. ICMS/ISS integrais.' },
-        { ano: 2028, fracaoIbs: 'teste', cbs: { tipo: 'ref_menos_reducao' }, ibs: { tipo: 'teste' }, fatorIcms: 1, pisVigente: false, somaTotal: true, obs: 'Mesmos parâmetros de 2027.' },
-        { ano: 2029, fracaoIbs: 0.1, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0.9, pisVigente: false, somaTotal: true, obs: 'ICMS/ISS a 90%; IBS ≈ 10% do pleno.' },
-        { ano: 2030, fracaoIbs: 0.2, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0.8, pisVigente: false, somaTotal: true, obs: 'ICMS/ISS a 80%; IBS ≈ 20% do pleno.' },
-        { ano: 2031, fracaoIbs: 0.3, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0.7, pisVigente: false, somaTotal: true, obs: 'ICMS/ISS a 70%; IBS ≈ 30% do pleno.' },
-        { ano: 2032, fracaoIbs: 0.4, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0.6, pisVigente: false, somaTotal: true, obs: 'ICMS/ISS a 60%; IBS ≈ 40% do pleno.' },
-        { ano: 2033, fracaoIbs: 1, cbs: { tipo: 'ref' }, ibs: { tipo: 'ref_x_fracao' }, fatorIcms: 0, pisVigente: false, somaTotal: true, obs: 'ICMS e ISS extintos; IBS e CBS plenos.' },
+        { ano: 2026, cbs: { tipo: 'valor', valor: 0.009 }, ibs: { tipo: 'valor', valor: 0.001 }, fatorIcms: 1, pisVigente: true, somaTotal: false },
+        { ano: 2027, cbs: { tipo: 'valor', valor: 0.112 }, ibs: { tipo: 'valor', valor: 0.001 }, fatorIcms: 1, pisVigente: false, somaTotal: true },
       ],
     };
   }
+  // Converte perfis antigos (com transição ano a ano) para hoje + 2027, mantendo as alíquotas efetivas.
+  function normalizarPerfil(pf) {
+    if (!pf || !pf.params) return pf;
+    const P = pf.params, anos = pf.anos || [];
+    const ef = (a, qual) => { const s = (a && a[qual]) || {}; if (s.tipo === 'valor') return Number(s.valor) || 0;
+      if (qual === 'cbs') return s.tipo === 'ref_menos_reducao' ? (Number(P.cbsRef) || 0) - (Number(P.reducaoCbs2728) || 0) : (Number(P.cbsRef) || 0);
+      return s.tipo === 'teste' ? (Number(P.ibsTeste) || 0) : (Number(P.ibsRef) || 0) * (Number(a.fracaoIbs) || 0); };
+    const a26 = anos.find((a) => Number(a.ano) === 2026), a27 = anos.find((a) => Number(a.ano) === 2027);
+    const pad = perfilPadrao();
+    pf.anos = [
+      { ano: 2026, cbs: { tipo: 'valor', valor: a26 ? M2(ef(a26, 'cbs')) : 0.009 }, ibs: { tipo: 'valor', valor: a26 ? M2(ef(a26, 'ibs')) : 0.001 }, fatorIcms: 1, pisVigente: true, somaTotal: false },
+      { ano: 2027, cbs: { tipo: 'valor', valor: a27 ? M2(ef(a27, 'cbs')) : pad.anos[1].cbs.valor }, ibs: { tipo: 'valor', valor: a27 ? M2(ef(a27, 'ibs')) : pad.anos[1].ibs.valor }, fatorIcms: 1, pisVigente: false, somaTotal: true },
+    ];
+    if (P.regimePis === 'cumulativo' && P.pisCumulativo != null) P.pisNaoCumulativo = P.pisCumulativo;
+    P.regimePis = 'nao_cumulativo';
+    ['cbsRef', 'ibsRef', 'reducaoCbs2728', 'ibsTeste', 'pisCumulativo'].forEach((k) => { delete P[k]; });
+    delete pf.vigencia; delete pf.origem; delete pf.aviso;
+    return pf;
+  }
+  const M2 = (x) => new D(x).toDecimalPlaces(10).toNumber();
 
   /* ---------- Alíquotas do ano ---------- */
   function aliquotasAno(perfil, ano) {
@@ -199,5 +201,5 @@
   // Conversões para a tela (Decimal → número; tudo continua exato até aqui)
   function num(x) { return x == null ? null : (x instanceof D || (x && typeof x.toNumber === 'function') ? x.toNumber() : Number(x)); }
 
-  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
+  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, normalizarPerfil, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
 });
