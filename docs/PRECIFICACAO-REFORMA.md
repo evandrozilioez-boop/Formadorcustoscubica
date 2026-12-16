@@ -16,12 +16,22 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
   fiscal** — por isso a margem atual da Reforma pode diferir um pouco da Precificação. Ajuste o ICMS do perfil
   fiscal para o da sua operação.
 
+**Calculadora** (tela principal) — a conta aparece linha a linha:
+
+- **1 · A partir do preço de venda**: informe o preço de hoje e a comissão. Hoje: preço − ICMS (embutido) −
+  PIS/COFINS − comissão = **líquido da empresa**. Em 2027 o preço é montado para a empresa receber o mesmo líquido:
+  líquido + comissão + ICMS embutido = valor do produto; + CBS e IBS por fora = **preço de venda 2027**.
+- **2 · A partir do custo da matéria-prima**: informe o custo, a margem e a comissão (% do preço). Mostra hoje e
+  2027 lado a lado: custo + comissão + lucro = receita sem impostos; + ICMS (e PIS/COFINS hoje) = valor do produto;
+  + CBS e IBS por fora (2027) = **preço de venda**.
+- Os dois podem puxar o preço/custo de um item da Precificação. As linhas somam exatamente o preço em centavos.
+
 1. **Parâmetros fiscais**: perfil "Padrão" com só o que é configurado, em %: **Hoje** (ICMS, redução da base
    do ICMS, PIS/COFINS) e **2027** (CBS, IBS, redução setorial, IBS/CBS na base do ICMS). Não há variação por
    ano. Cada alteração gera uma nova **versão**; todas as linhas ligadas ao perfil são recalculadas e o preço
    atual não muda. "Aplicar a toda a tabela" ou, na Tabela,
    selecione linhas → "perfil".
-2. **Tabela**: cenários fixos **Hoje → 2027**; escolha a **política** e a base da margem.
+2. **Todos os itens**: cenários fixos **Hoje → 2027**; escolha a **política** e a base da margem.
    Linhas agrupadas por produto; clique numa linha para a **memória de cálculo** (cenários, k, tributos e as
    políticas A/B/C lado a lado). Selecione linhas para ajustes em lote (custo futuro, despesas, margem, IPI),
    perfil, política, ativar/desativar e exportação **XLSX comercial** e **interno**.

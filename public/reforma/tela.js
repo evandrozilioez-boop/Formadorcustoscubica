@@ -4,7 +4,7 @@
    Dados próprios no DB do app: DB.reformaAjustes (ajustes por variação), DB.reformaPerfis, DB.reformaTabelas
    (sincronizados por registro) e DB.reformaCfg.
    ============================================================ */
-let RF = { aba: 'tabela', busca: '', status: '', modelo: '', exp: {}, sel: new Set(), det: null, editId: null, campo: 'precoAtual',
+let RF = { aba: 'calc', calc: null, busca: '', status: '', modelo: '', exp: {}, sel: new Set(), det: null, editId: null, campo: 'precoAtual',
   previa: null, previaArq: '', acao: 'atualizar', aberta: null, pfSel: null, compraEscopo: 'todas', massaCampo: 'precoAtual' };
 const RF_POL = { A: 'A · Manter preço', B: 'B · Preservar margem %', C: 'C · Preservar resultado R$' };
 const RF_CAMPOS_MATRIZ = [['precoAtual', 'Preço atual'], ['custoAtual', 'Custo líquido atual'], ['custoFuturo', 'Custo líquido futuro'], ['margem', 'Margem desejada'],
@@ -75,12 +75,99 @@ function viewReforma() {
   if (!menuAllowed('reforma')) return lockView('Seu perfil não tem acesso a este menu.');
   if (!rfOk()) return `<div class="card"><div class="bd">Não foi possível carregar o motor de cálculo da Precificação Reforma. Atualize a página (F5).</div></div>`;
   rfGarantir();
-  const abas = [['tabela', '📋 Tabela'], ['params', '⚖️ Parâmetros fiscais'], ['salvas', '💾 Tabelas salvas']];
+  const abas = [['calc', '🧮 Calculadora'], ['tabela', '📋 Todos os itens'], ['params', '⚖️ Parâmetros fiscais'], ['salvas', '💾 Tabelas salvas']];
   let h = `<div class="sub-tabs no-print">${abas.map(([k, l]) => `<button class="${RF.aba === k ? 'active' : ''}" onclick="rfAba('${k}')">${l}</button>`).join('')}</div>`;
-  if (RF.aba === 'params') h += rfTabParams();
+  if (RF.aba === 'calc') h += rfTabCalc();
+  else if (RF.aba === 'params') h += rfTabParams();
   else if (RF.aba === 'salvas') h += rfTabSalvas();
   else h += rfTabTabela();
   return h;
+}
+
+/* ======================= CALCULADORA (conta linha a linha) ======================= */
+function rfCalcEstado() {
+  if (!RF.calc) { const f = (x) => (x == null ? '' : String(x).replace('.', ',')); RF.calc = { p0: '', c1: f(num(DB.comissao)), custo: '', m: f(num(DB.margemAlvo)), c2: f(num(DB.comissao)), item1: '', item2: '' }; }
+  return RF.calc;
+}
+function rfPerfilCalc() { return DB.reformaPerfis.find((p) => p.id === DB.reformaCfg.perfilPadraoId) || DB.reformaPerfis[0]; }
+function rfNumIn(v, pct) { const n = ReformaDados.numBR(v); if (n === null || isNaN(n)) return null; return pct ? ReformaMotor.num(ReformaMotor.d(n).div(100)) : n; }
+function rfOpcoesItens(sel) {
+  const ops = []; DB.produtos.forEach((p) => p.variacoes.forEach((v) => { const tec = v.tecido && v.tecido !== '—' ? ' · Classe ' + v.tecido : '';
+    ops.push(`<option value="${v.id}" ${sel === v.id ? 'selected' : ''}>${rfEsc(p.codigo)} · ${rfEsc(p.modelo)} · ${rfEsc(v.tamanho)}${rfEsc(tec)}</option>`); }));
+  return `<option value="">— digitar os valores —</option>` + ops.join('');
+}
+function rfTabCalc() {
+  const C = rfCalcEstado(), pf = rfPerfilCalc(), aH = ReformaMotor.aliquotasAno(pf, 2026), aF = ReformaMotor.aliquotasAno(pf, 2027), N = rfN;
+  const campo = (rot, k, ajuda) => `<div class="field"><label>${rot}</label><input class="inp" value="${rfEsc(C[k])}" oninput="rfCalcSet('${k}',this.value)" placeholder="${ajuda || ''}"></div>`;
+  const taxas = aH.erros.length || aF.erros.length ? '' : `Hoje: ICMS ${rfP(N(aH.t))} + PIS/COFINS ${rfP(N(aH.p))}, embutidos no preço · 2027: ICMS ${rfP(N(aF.t))} embutido + CBS ${rfP(N(aF.cbs))} e IBS ${rfP(N(aF.ibs))} por fora`;
+  return `<div class="card no-print" style="margin-bottom:14px"><div class="bd row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div style="font-size:13px">⚖️ ${taxas}${aF.naBase ? ' <span class="muted">(CBS/IBS entram na base do ICMS)</span>' : ''}</div>
+      <button class="btn sm" onclick="rfAba('params')">Alterar alíquotas</button></div></div>
+    <div class="grid g-2">
+      <div class="card"><div class="hd"><div><h3>1 · A partir do preço de venda</h3><div class="desc">Informe o preço de hoje e a comissão. O novo preço mantém o <b>líquido da empresa</b>, com o ICMS embutido e CBS/IBS por fora.</div></div></div>
+        <div class="bd"><div class="field"><label>Puxar o preço de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(1,this.value)">${rfOpcoesItens(C.item1)}</select></div>
+          <div class="grid g-2">${campo('Preço de venda hoje (R$)', 'p0', 'ex.: 1.641,00')}${campo('Comissão (% do preço)', 'c1', 'ex.: 3')}</div>
+          <div id="rfCalc1">${rfCalc1HTML()}</div></div></div>
+      <div class="card"><div class="hd"><div><h3>2 · A partir do custo da matéria-prima</h3><div class="desc">Informe o custo, a margem e a comissão. O sistema dá o preço de venda de hoje e de 2027, linha a linha.</div></div></div>
+        <div class="bd"><div class="field"><label>Puxar o custo de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(2,this.value)">${rfOpcoesItens(C.item2)}</select></div>
+          <div class="grid g-3">${campo('Custo da matéria-prima (R$)', 'custo', 'ex.: 800,00')}${campo('Margem (% do preço)', 'm', 'ex.: 30')}${campo('Comissão (% do preço)', 'c2', 'ex.: 3')}</div>
+          <div id="rfCalc2">${rfCalc2HTML()}</div></div></div>
+    </div>`;
+}
+const rfL = (rot, v, cls) => `<tr class="${cls || ''}"><td>${rot}</td><td class="num">${v}</td></tr>`;
+function rfErrosHTML(e) { return `<div class="rf-msg-pend" style="margin-top:10px">${e.map(rfEsc).join('<br>')}</div>`; }
+function rfCalc1HTML() {
+  const C = rfCalcEstado(), pf = rfPerfilCalc(), aH = ReformaMotor.aliquotasAno(pf, 2026), aF = ReformaMotor.aliquotasAno(pf, 2027), N = rfN;
+  const c = rfNumIn(C.c1, true), r = ReformaMotor.calcularDoPreco(rfNumIn(C.p0), c, aH, aF);
+  if (r.erros.length) return rfErrosHTML(r.erros);
+  const h = r.hoje, n = r.novo, cp = rfP(c), M = (x) => rfM(N(x));
+  return `<table class="rf-conta"><tbody>
+    <tr class="sec"><td colspan="2">Hoje</td></tr>
+    ${rfL('Preço de venda hoje', M(h.P), 'tot')}
+    ${rfL(`(−) ICMS ${rfP(N(aH.t))} (embutido)`, M(h.icms), 'menos')}
+    ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} (embutido)`, M(h.pis), 'menos')}
+    ${rfL('(=) Receita sem impostos', M(h.L))}
+    ${rfL(`(−) Comissão ${cp}`, M(h.com), 'menos')}
+    ${rfL('(=) Líquido da empresa', M(h.liquido), 'tot')}
+    <tr class="sec"><td colspan="2">2027 — novo preço</td></tr>
+    ${rfL('Líquido da empresa (o mesmo de hoje)', M(n.liquido), 'tot')}
+    ${rfL(`(+) Comissão ${cp} do novo preço`, M(n.com), 'mais')}
+    ${rfL('(=) Receita sem impostos', M(n.L))}
+    ${rfL(`(+) ICMS ${rfP(N(aF.t))} (embutido${aF.naBase ? '; base inclui CBS/IBS' : ''})`, M(n.icms), 'mais')}
+    ${rfL('(=) Valor do produto', M(n.vProd))}
+    ${rfL(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, M(n.cbs), 'mais')}
+    ${rfL(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, M(n.ibs), 'mais')}
+    ${rfL('(=) PREÇO DE VENDA 2027', M(n.P), 'fim')}
+    ${rfL('Diferença sobre hoje', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
+  </tbody></table>`;
+}
+function rfCalc2HTML() {
+  const C = rfCalcEstado(), pf = rfPerfilCalc(), aH = ReformaMotor.aliquotasAno(pf, 2026), aF = ReformaMotor.aliquotasAno(pf, 2027), N = rfN;
+  const m = rfNumIn(C.m, true), c = rfNumIn(C.c2, true), r = ReformaMotor.calcularDoCusto(rfNumIn(C.custo), m, c, aH, aF);
+  if (r.erros.length) return rfErrosHTML(r.erros);
+  const h = r.hoje, n = r.novo, M = (x) => rfM(N(x)), lin = (rot, a, b, cls) => `<tr class="${cls || ''}"><td>${rot}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
+  return `<table class="rf-conta"><thead><tr><th></th><th class="num">Hoje</th><th class="num">2027</th></tr></thead><tbody>
+    ${lin('Custo da matéria-prima', M(h.custo), M(n.custo), 'tot')}
+    ${lin(`(+) Comissão ${rfP(c)} do preço`, M(h.com), M(n.com), 'mais')}
+    ${lin(`(+) Lucro (margem ${rfP(m)} do preço)`, M(h.lucro), M(n.lucro), 'mais')}
+    ${lin('(=) Receita sem impostos', M(h.L), M(n.L))}
+    ${lin(`(+) ICMS embutido (${rfP(N(aH.t))} / ${rfP(N(aF.t))})`, M(h.icms), M(n.icms), 'mais')}
+    ${lin(`(+) PIS/COFINS embutido (${rfP(N(aH.p))})`, M(h.pis), '—', 'mais')}
+    ${lin('(=) Valor do produto', M(h.vProd), M(n.vProd))}
+    ${lin(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, '—', M(n.cbs), 'mais')}
+    ${lin(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, '—', M(n.ibs), 'mais')}
+    ${lin('(=) PREÇO DE VENDA', M(h.P), M(n.P), 'fim')}
+    ${lin('Margem real sobre o preço', rfP(N(h.margem)), rfP(N(n.margem)), 'dif')}
+    ${lin('Diferença 2027 sobre hoje', '', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
+  </tbody></table>`;
+}
+function rfCalcSet(k, v) { rfCalcEstado()[k] = v; const a = el('rfCalc1'), b = el('rfCalc2'); if (a && (k === 'p0' || k === 'c1')) a.innerHTML = rfCalc1HTML(); if (b && (k === 'custo' || k === 'm' || k === 'c2')) b.innerHTML = rfCalc2HTML(); }
+function rfCalcItem(qual, vid) {
+  const C = rfCalcEstado(); const f = (x) => (x == null || x === '' ? '' : (Math.round(Number(x) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  let v = null; DB.produtos.forEach((p) => p.variacoes.forEach((x) => { if (x.id === vid) v = x; }));
+  if (qual === 1) { C.item1 = vid; if (v) { C.p0 = f(rfPrecoPrec(v)); C.c1 = String(num(DB.comissao)).replace('.', ','); } }
+  else { C.item2 = vid; if (v) { C.custo = f(num(v.custoTotal)); C.m = String((v.margemVar != null && v.margemVar !== '') ? num(v.margemVar) : num(DB.margemAlvo)).replace('.', ','); C.c2 = String(num(DB.comissao)).replace('.', ','); } }
+  render();
 }
 
 /* ======================= TABELA ======================= */
