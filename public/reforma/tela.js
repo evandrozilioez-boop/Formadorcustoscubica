@@ -8,9 +8,9 @@ let RF = { aba: 'calc', calc: null, busca: '', status: '', modelo: '', exp: {}, 
   previa: null, previaArq: '', acao: 'atualizar', aberta: null, pfSel: null, compraEscopo: 'todas', massaCampo: 'precoAtual' };
 const RF_POL = { A: 'A · Manter preço', B: 'B · Preservar margem %', C: 'C · Preservar resultado R$' };
 const RF_CAMPOS_MATRIZ = [['precoAtual', 'Preço atual'], ['custoAtual', 'Custo líquido atual'], ['custoFuturo', 'Custo líquido futuro'], ['margem', 'Margem desejada'],
-  ['despFixa', 'Desp. fixa (% receita líq.)'], ['despVar', 'Desp. variável (% preço)'], ['despFixaF', 'Desp. fixa futura'], ['despVarF', 'Desp. variável futura'],
+  ['comissao', 'Comissão (% do valor do produto)'], ['despFixa', 'Desp. fixa (% receita líq.)'], ['despVar', 'Desp. variável (% preço)'], ['despFixaF', 'Desp. fixa futura'], ['despVarF', 'Desp. variável futura'],
   ['ipi', 'Alíquota de IPI'], ['precoComIpi', 'Preço atual inclui IPI'], ['ativo', 'Ativa']];
-const RF_PCT = new Set(['margem', 'despFixa', 'despVar', 'despFixaF', 'despVarF', 'ipi']);
+const RF_PCT = new Set(['margem', 'comissao', 'despFixa', 'despVar', 'despFixaF', 'despVarF', 'ipi']);
 const RF_BOOL = new Set(['precoComIpi', 'ativo']);
 
 function rfEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
@@ -47,7 +47,8 @@ function rfCtx() { const c = DB.reformaCfg; const perfis = {}; DB.reformaPerfis.
   return { perfis, perfilPadraoId: c.perfilPadraoId, anoAtual: c.anoAtual, anoFuturo: c.anoFuturo, politicaPadrao: c.politicaPadrao, baseMargemPadrao: c.baseMargemPadrao, creditavelCliente: !!c.creditavelCliente }; }
 // Itens = produtos/variações da Precificação. Custo e preço atual vêm da Precificação; despesas e margem, do markup ativo.
 let RF_MODELOS = null;
-function rfDespVar() { return ReformaMotor.num(ReformaMotor.d(sumPct(DB.desp)).plus(num(DB.comissao)).div(100)); }
+function rfDespVar() { return ReformaMotor.num(ReformaMotor.d(sumPct(DB.desp)).div(100)); }
+function rfComissao() { return ReformaMotor.num(ReformaMotor.d(num(DB.comissao)).div(100)); }
 // preço efetivo da Precificação (digitado, ou o sugerido pelo markup ativo) — sem depender da tela da Precificação
 function rfPrecoPrec(v) {
   if (num(v.precoManual) > 0) return num(v.precoManual);
@@ -57,7 +58,7 @@ function rfPrecoPrec(v) {
   return isFinite(r.preco) ? r.preco : 0;
 }
 function rfModelos() {
-  RF_MODELOS = ReformaDados.modelosDeProdutos(DB.produtos, { precoDe: rfPrecoPrec, despVar: rfDespVar(), margemPadrao: ReformaMotor.num(ReformaMotor.d(num(DB.margemAlvo)).div(100)), ajustes: DB.reformaAjustes });
+  RF_MODELOS = ReformaDados.modelosDeProdutos(DB.produtos, { precoDe: rfPrecoPrec, despVar: rfDespVar(), comissao: rfComissao(), margemPadrao: ReformaMotor.num(ReformaMotor.d(num(DB.margemAlvo)).div(100)), ajustes: DB.reformaAjustes });
   return RF_MODELOS;
 }
 function rfLinhas() { return ReformaDados.calcularTudo(rfModelos(), rfCtx()); }
@@ -104,13 +105,13 @@ function rfTabCalc() {
       <div style="font-size:13px">⚖️ ${taxas}${aF.naBase ? ' <span class="muted">(CBS/IBS entram na base do ICMS)</span>' : ''}</div>
       <button class="btn sm" onclick="rfAba('params')">Alterar alíquotas</button></div></div>
     <div class="grid g-2">
-      <div class="card"><div class="hd"><div><h3>1 · A partir do preço de venda</h3><div class="desc">Informe o preço de hoje e a comissão. O novo preço mantém o <b>líquido da empresa</b>, com o ICMS embutido e CBS/IBS por fora.</div></div></div>
+      <div class="card"><div class="hd"><div><h3>1 · A partir do preço de venda</h3><div class="desc">Informe o preço de hoje e a comissão. O novo preço mantém o <b>líquido da empresa</b>, com o ICMS embutido e CBS/IBS por fora. A comissão é paga sobre o valor do produto (receita + ICMS).</div></div></div>
         <div class="bd"><div class="field"><label>Puxar o preço de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(1,this.value)">${rfOpcoesItens(C.item1)}</select></div>
-          <div class="grid g-2">${campo('Preço de venda hoje (R$)', 'p0', 'ex.: 1.641,00')}${campo('Comissão (% do preço)', 'c1', 'ex.: 3')}</div>
+          <div class="grid g-2">${campo('Preço de venda hoje (R$)', 'p0', 'ex.: 1.641,00')}${campo('Comissão (% do valor do produto)', 'c1', 'ex.: 3')}</div>
           <div id="rfCalc1">${rfCalc1HTML()}</div></div></div>
-      <div class="card"><div class="hd"><div><h3>2 · A partir do custo da matéria-prima</h3><div class="desc">Informe o custo, a margem e a comissão. O sistema dá o preço de venda de hoje e de 2027, linha a linha.</div></div></div>
+      <div class="card"><div class="hd"><div><h3>2 · A partir do custo da matéria-prima</h3><div class="desc">Informe o custo, a margem e a comissão. O sistema dá o preço de venda de hoje e de 2027, linha a linha. A comissão é paga sobre o valor do produto (receita + ICMS).</div></div></div>
         <div class="bd"><div class="field"><label>Puxar o custo de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(2,this.value)">${rfOpcoesItens(C.item2)}</select></div>
-          <div class="grid g-3">${campo('Custo da matéria-prima (R$)', 'custo', 'ex.: 800,00')}${campo('Margem (% do preço)', 'm', 'ex.: 30')}${campo('Comissão (% do preço)', 'c2', 'ex.: 3')}</div>
+          <div class="grid g-3">${campo('Custo da matéria-prima (R$)', 'custo', 'ex.: 800,00')}${campo('Margem (% do preço)', 'm', 'ex.: 30')}${campo('Comissão (% do valor do produto)', 'c2', 'ex.: 3')}</div>
           <div id="rfCalc2">${rfCalc2HTML()}</div></div></div>
     </div>`;
 }
@@ -127,11 +128,11 @@ function rfCalc1HTML() {
     ${rfL(`(−) ICMS ${rfP(N(aH.t))} (embutido)`, M(h.icms), 'menos')}
     ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} (embutido)`, M(h.pis), 'menos')}
     ${rfL('(=) Receita sem impostos', M(h.L))}
-    ${rfL(`(−) Comissão ${cp}`, M(h.com), 'menos')}
+    ${rfL(`(−) Comissão ${cp} (sobre o valor do produto = preço)`, M(h.com), 'menos')}
     ${rfL('(=) Líquido da empresa', M(h.liquido), 'tot')}
     <tr class="sec"><td colspan="2">2027 — novo preço</td></tr>
     ${rfL('Líquido da empresa (o mesmo de hoje)', M(n.liquido), 'tot')}
-    ${rfL(`(+) Comissão ${cp} do novo preço`, M(n.com), 'mais')}
+    ${rfL(`(+) Comissão ${cp} do valor do produto`, M(n.com), 'mais')}
     ${rfL('(=) Receita sem impostos', M(n.L))}
     ${rfL(`(+) ICMS ${rfP(N(aF.t))} (embutido${aF.naBase ? '; base inclui CBS/IBS' : ''})`, M(n.icms), 'mais')}
     ${rfL('(=) Valor do produto', M(n.vProd))}
@@ -148,7 +149,7 @@ function rfCalc2HTML() {
   const h = r.hoje, n = r.novo, M = (x) => rfM(N(x)), lin = (rot, a, b, cls) => `<tr class="${cls || ''}"><td>${rot}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   return `<table class="rf-conta"><thead><tr><th></th><th class="num">Hoje</th><th class="num">2027</th></tr></thead><tbody>
     ${lin('Custo da matéria-prima', M(h.custo), M(n.custo), 'tot')}
-    ${lin(`(+) Comissão ${rfP(c)} do preço`, M(h.com), M(n.com), 'mais')}
+    ${lin(`(+) Comissão ${rfP(c)} do valor do produto`, M(h.com), M(n.com), 'mais')}
     ${lin(`(+) Lucro (margem ${rfP(m)} do preço)`, M(h.lucro), M(n.lucro), 'mais')}
     ${lin('(=) Receita sem impostos', M(h.L), M(n.L))}
     ${lin(`(+) ICMS embutido (${rfP(N(aH.t))} / ${rfP(N(aF.t))})`, M(h.icms), M(n.icms), 'mais')}
@@ -201,7 +202,7 @@ function rfTabTabela() {
       ${ed ? `<button class="btn sm" onclick="rfSalvarTabela()">💾 Salvar tabela</button>` : ''}
       <button class="btn sm" onclick="rfExportar('comercial')">⬇ XLSX comercial</button><button class="btn sm" onclick="rfExportar('interno')">⬇ XLSX interno</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:8px">Itens, custo e preço atual: <b>Precificação</b> (em cinza; digite para ajustar só aqui) · despesas e margem: markup ativo <b>${rfEsc((typeof markupAtivoObj === 'function' && markupAtivoObj() || {}).nome || '')}</b> — despesas ${rfP(sumPct(DB.desp) / 100)} + comissão ${rfP(num(DB.comissao) / 100)} = ${rfP(rfDespVar())} sobre o preço, margem-alvo ${rfP(num(DB.margemAlvo) / 100)} (impostos do markup substituídos pelo cenário fiscal).</div>
+    <div class="muted" style="font-size:11.5px;margin-top:8px">Itens, custo e preço atual: <b>Precificação</b> (em cinza; digite para ajustar só aqui) · despesas e margem: markup ativo <b>${rfEsc((typeof markupAtivoObj === 'function' && markupAtivoObj() || {}).nome || '')}</b> — despesas ${rfP(rfDespVar())} sobre o preço, comissão ${rfP(rfComissao())} sobre o valor do produto (receita + ICMS), margem-alvo ${rfP(num(DB.margemAlvo) / 100)} (impostos do markup substituídos pelo cenário fiscal).</div>
   </div></div>`;
   if (RF.sel.size) h += rfBarraSelecao(ed);
   if (RF.det) { const l = todas.find((x) => x.key === RF.det); if (l) h += rfMemoriaHTML(l); }
@@ -283,7 +284,7 @@ function rfMemoriaHTML(l) {
       <div class="grid g-3">
         <table class="rf-mini"><tbody>${tr('<b>Valores usados</b>', '')}${tr('Custo líquido atual' + orig(ci.atual), rfM(l.custoAtual))}${tr('Custo líquido futuro' + orig(ci.futuro), rfM(l.custoFuturo))}
           ${l.ipiRetirado != null ? tr('Preço atual digitado (com IPI)', rfM(l.precoInformado)) + tr('(−) IPI retirado do cálculo', rfM(l.ipiRetirado)) : ''}${tr('Preço atual' + (l.ipiRetirado != null ? ' sem IPI' : ''), rfM(l.precoAtual))}${tr('Desp. fixa atual / futura', `${l.desp.f0 == null ? 'sem informação' : rfP(l.desp.f0)} / ${l.desp.fF == null ? 'sem informação' : rfP(l.desp.fF)}`)}
-          ${tr('Desp. variável atual / futura', `${l.desp.v0 == null ? 'sem informação' : rfP(l.desp.v0)} / ${l.desp.vF == null ? 'sem informação' : rfP(l.desp.vF)}`)}${tr('Margem desejada (meta)', rfP(l.meta))}</tbody></table>
+          ${tr('Desp. variável atual / futura (sobre o preço)', `${l.desp.v0 == null ? 'sem informação' : rfP(l.desp.v0)} / ${l.desp.vF == null ? 'sem informação' : rfP(l.desp.vF)}`)}${tr('Comissão (sobre o valor do produto)', rfP(l.desp.w || 0))}${tr('Margem desejada (meta)', rfP(l.meta))}</tbody></table>
         <div>${aliq(l.aliqAtual, '<b>Hoje (regime atual)</b>')}</div>
         <div>${aliq(l.aliqFuturo, '<b>2027 (CBS + IBS)</b>')}</div>
       </div>

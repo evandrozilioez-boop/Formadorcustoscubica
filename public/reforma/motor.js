@@ -9,11 +9,12 @@
        somam e entram na base do ICMS ........ k = (1 + r) / (1 − t)
        somam e ficam fora da base do ICMS .... k = 1 / (1 − t) + r
      L = receita líquida, P = preço ao cliente, C = custo líquido,
-     f = despesa fixa sobre L, v = despesa variável sobre P
-     P = L × k     resultado G = L − C − f·L − v·P
-     preço por margem m:   L = C / [1 − f − v·k − m·b]   (b = 1 margem sobre L; b = k margem sobre P)
+     f = despesa fixa sobre L, v = despesa variável sobre P,
+     w = comissão sobre o VALOR DO PRODUTO (vProd = receita líquida + ICMS, sem CBS/IBS); q = vProd / L
+     P = L × k     resultado G = L − C − f·L − v·P − w·q·L
+     preço por margem m:   L = C / [1 − f − v·k − w·q − m·b]   (b = 1 margem sobre L; b = k margem sobre P)
      a partir de preço:    L = P / k
-     preservar resultado:  L = (C + G) / (1 − f − v·k)
+     preservar resultado:  L = (C + G) / (1 − f − v·k − w·q)
    ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('../vendor/decimal.js'));
@@ -119,15 +120,19 @@
   }
 
   const centavos = (x) => d(x).toDecimalPlaces(2, D.ROUND_HALF_UP);
+  // q = valor do produto ÷ receita líquida (hoje q = k, pois o valor do produto é o próprio preço)
+  function fatorProduto(a) { return tributos(1, a).vProd; }
+  const wDe = (c) => (vazio(c.w) ? d(0) : d(c.w));   // comissão sobre o valor do produto (vazia = 0)
 
   // Resultado e margens a partir de L e P (P pode ser o preço arredondado)
-  function resultado(L, P, c) {
+  function resultado(L, P, c, q) {
     const out = { L: d(L), P: d(P), G: null, mL: null, mP: null, pendentes: [] };
     if (vazio(c.C)) out.pendentes.push('custo');
     if (vazio(c.f)) out.pendentes.push('despesa fixa');
     if (vazio(c.v)) out.pendentes.push('despesa variável');
     if (out.pendentes.length) return out;
-    out.G = out.L.minus(d(c.C)).minus(d(c.f).times(out.L)).minus(d(c.v).times(out.P));
+    out.comissao = wDe(c).times(q || 0).times(out.L);
+    out.G = out.L.minus(d(c.C)).minus(d(c.f).times(out.L)).minus(d(c.v).times(out.P)).minus(out.comissao);
     out.mL = out.L.gt(0) ? out.G.div(out.L) : null;
     out.mP = out.P.gt(0) ? out.G.div(out.P) : null;
     return out;
@@ -142,8 +147,8 @@
     if (vazio(c.C)) falta.push('custo'); if (vazio(c.f)) falta.push('despesa fixa'); if (vazio(c.v)) falta.push('despesa variável'); if (vazio(c.m)) falta.push('margem');
     if (falta.length) return { erros, pendentes: falta };
     const b = c.base === 'L' ? d(1) : a.k;
-    const div = d(1).minus(d(c.f)).minus(d(c.v).times(a.k)).minus(d(c.m).times(b));
-    if (div.lte(0)) return { erros: ['Divisor ≤ 0 (1 − desp. fixa − desp. variável × k − margem × base): margem e despesas altas demais para este cenário.'], divisor: div };
+    const div = d(1).minus(d(c.f)).minus(d(c.v).times(a.k)).minus(wDe(c).times(fatorProduto(a))).minus(d(c.m).times(b));
+    if (div.lte(0)) return { erros: ['Divisor ≤ 0: margem, comissão e despesas altas demais para este cenário.'], divisor: div };
     const L = d(c.C).div(div);
     return finalizar(L, c, a, { divisor: div });
   }
@@ -153,7 +158,7 @@
     const Pexato = L.times(a.k);
     const P = centavos(Pexato);
     const Lr = P.div(a.k);
-    const res = resultado(Lr, P, c);
+    const res = resultado(Lr, P, c, fatorProduto(a));
     return Object.assign({ erros: [], Lexato: L, Pexato, P, L: Lr, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes,
       trib: tributos(Lr, a, c.creditavelCliente) }, extra || {});
   }
@@ -164,16 +169,16 @@
     if (vazio(P)) return { erros: [], pendentes: ['preço'] };
     const Pd = d(P); if (Pd.lt(0)) return { erros: ['Preço negativo.'] };
     const L = Pd.div(a.k);
-    const res = resultado(L, Pd, c);
+    const res = resultado(L, Pd, c, fatorProduto(a));
     return { erros: [], P: Pd, L, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes, trib: tributos(L, a, c.creditavelCliente) };
   }
 
   /* ---------- Reprecificação: atual → futuro (políticas A, B, C) ---------- */
-  // atual = {P, C, f, v}  futuro = {C, f, v}  base = 'L'|'P'
+  // atual = {P, C, f, v, w}  futuro = {C, f, v, w}  base = 'L'|'P'
   function reprecificar(atual, futuro, base, aAtual, aFuturo, opts) {
     opts = opts || {};
-    const cA = { C: atual.C, f: atual.f, v: atual.v, creditavelCliente: opts.creditavelCliente };
-    const cF = { C: futuro.C, f: futuro.f, v: futuro.v, creditavelCliente: opts.creditavelCliente };
+    const cA = { C: atual.C, f: atual.f, v: atual.v, w: atual.w, creditavelCliente: opts.creditavelCliente };
+    const cF = { C: futuro.C, f: futuro.f, v: futuro.v, w: futuro.w, creditavelCliente: opts.creditavelCliente };
     const out = { erros: [], atual: null, A: null, B: null, C: null };
     out.atual = aPartirDoPreco(atual.P, cA, aAtual);
     if (aFuturo.erros && aFuturo.erros.length) { out.erros.push(...aFuturo.erros.map((e) => 'Cenário futuro: ' + e)); }
@@ -185,21 +190,21 @@
     // B. preservar a margem percentual atual (mesma base)
     const m0 = base === 'L' ? out.atual.mL : out.atual.mP;
     if (m0 == null) out.B = { erros: [], pendentes: out.atual.pendentes.length ? out.atual.pendentes : ['margem atual'] };
-    else out.B = precoPorMargem({ C: futuro.C, f: futuro.f, v: futuro.v, m: m0, base, creditavelCliente: opts.creditavelCliente }, aFuturo);
+    else out.B = precoPorMargem({ C: futuro.C, f: futuro.f, v: futuro.v, w: futuro.w, m: m0, base, creditavelCliente: opts.creditavelCliente }, aFuturo);
     // C. preservar o resultado unitário atual em R$ (custo e despesas do futuro)
     const G0 = out.atual.G;
     const faltaF = []; if (vazio(futuro.C)) faltaF.push('custo futuro'); if (vazio(futuro.f)) faltaF.push('despesa fixa futura'); if (vazio(futuro.v)) faltaF.push('despesa variável futura');
     if (G0 == null || faltaF.length) out.C = { erros: [], pendentes: G0 == null ? (out.atual.pendentes.length ? out.atual.pendentes : ['resultado atual']) : faltaF };
     else {
-      const div = d(1).minus(d(futuro.f)).minus(d(futuro.v).times(aFuturo.k));
-      if (div.lte(0)) out.C = { erros: ['Divisor ≤ 0 (1 − desp. fixa − desp. variável × k) no cenário futuro.'] };
+      const div = d(1).minus(d(futuro.f)).minus(d(futuro.v).times(aFuturo.k)).minus(wDe(futuro).times(fatorProduto(aFuturo)));
+      if (div.lte(0)) out.C = { erros: ['Divisor ≤ 0: comissão e despesas altas demais no cenário futuro.'] };
       else out.C = finalizar(d(futuro.C).plus(G0).div(div), cF, aFuturo, { divisor: div });
     }
     return out;
   }
 
   /* ---------- Calculadoras "linha a linha" (as linhas somam exatamente o preço em centavos) ---------- */
-  // Uma coluna de preço montada a partir da receita líquida L (exata) no cenário a, com comissão c sobre o preço.
+  // Uma coluna de preço montada a partir da receita líquida L (exata) no cenário a, com comissão c sobre o valor do produto.
   function colunaDePreco(Lexato, a, c, custo) {
     const P = centavos(d(Lexato).times(a.k));
     const tr = tributos(P.div(a.k), a);
@@ -207,7 +212,7 @@
     const vProd = P.minus(cbs).minus(ibs);
     const icms = centavos(tr.icms), pis = centavos(tr.pisCofins);
     const L = vProd.minus(icms).minus(pis);                 // receita líquida (sem impostos)
-    const com = centavos(P.times(d(c)));
+    const com = centavos(vProd.times(d(c)));             // comissão sobre o valor do produto (receita + ICMS)
     const out = { P, cbs, ibs, vProd, icms, pis, L, com, somaTotal: a.somaTotal, liquido: L.minus(com) };
     if (custo != null) { out.custo = d(custo); out.lucro = L.minus(com).minus(d(custo)); out.margem = P.gt(0) ? out.lucro.div(P) : null; }
     return out;
@@ -220,12 +225,12 @@
     if (vazio(c) || Number(c) < 0) erros.push('Informe a comissão (0 é aceito).');
     if (erros.length) return { erros };
     const hoje = colunaDePreco(d(P0).div(aHoje.k), aHoje, c);   // P0 já é um preço em centavos: reconstrói as linhas de hoje
-    const div = d(1).minus(d(c).times(a27.k));
+    const div = d(1).minus(d(c).times(fatorProduto(a27)));
     if (div.lte(0)) return { erros: ['Comissão alta demais: não há preço que cubra a comissão em 2027.'] };
     const novo = colunaDePreco(hoje.liquido.div(div), a27, c);
     return { erros: [], hoje, novo, varR: novo.P.minus(hoje.P), varP: novo.P.div(hoje.P).minus(1) };
   }
-  // Cálculo 2 — a partir do custo da matéria-prima: preço de venda para a margem e a comissão desejadas (sobre o preço).
+  // Cálculo 2 — a partir do custo da matéria-prima: preço de venda para a margem (sobre o preço) e a comissão (sobre o valor do produto).
   function calcularDoCusto(C, m, c, aHoje, a27) {
     const erros = [];
     if (vazio(C) || Number(C) <= 0) erros.push('Informe o custo da matéria-prima.');
@@ -233,7 +238,7 @@
     if (erros.length) return { erros };
     const col = (a, rot) => {
       if (a.erros && a.erros.length) return { erros: a.erros.map((e) => rot + ': ' + e) };
-      const div = d(1).minus(d(c).times(a.k)).minus(d(m).times(a.k));
+      const div = d(1).minus(d(c).times(fatorProduto(a))).minus(d(m).times(a.k));
       if (div.lte(0)) return { erros: [rot + ': margem + comissão altas demais (não há preço possível).'] };
       return Object.assign({ erros: [] }, colunaDePreco(d(C).div(div), a, c, C));
     };
@@ -246,5 +251,5 @@
   // Conversões para a tela (Decimal → número; tudo continua exato até aqui)
   function num(x) { return x == null ? null : (x instanceof D || (x && typeof x.toNumber === 'function') ? x.toNumber() : Number(x)); }
 
-  return { Decimal: D, d, num, vazio, centavos, perfilPadrao, normalizarPerfil, calcularDoPreco, calcularDoCusto, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
+  return { Decimal: D, d, num, vazio, centavos, fatorProduto, perfilPadrao, normalizarPerfil, calcularDoPreco, calcularDoCusto, aliquotasAno, tributos, resultado, precoPorMargem, aPartirDoPreco, reprecificar };
 });
