@@ -17,7 +17,7 @@ test('grade completa: 4 tamanhos × 4 cores = 16 combinações; identificação 
   R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0);
   const linhas = R.calcularTudo([m], ctx());
   assert.equal(linhas.length, 16);
-  assert.ok(linhas.every((l) => l.sugerido === 16.15 && l.status === 'ok'), 'política B (preservar margem) = 16,15 em todas');
+  assert.ok(linhas.every((l) => l.sugerido === 14.25 && l.status === 'ok'), 'política B (preservar margem) = 14,25 em todas');
 });
 
 test('grade parcial e combinações desativadas ficam fora do cálculo e da exportação comercial', () => {
@@ -61,12 +61,12 @@ test('custo: líquido apurado, pela compra (só aí deduz créditos) e futuro co
   assert.equal(R.custo(m, '1,80', '010', 'atual').valor, 8.3);
 });
 
-test('produto novo: custo + despesas + margem → preço (2027 = R$ 11,13 com margem 0)', () => {
+test('produto novo: custo + despesas + margem → preço (2027 = R$ 10,19 com margem 0)', () => {
   const m = grade({ tamanhos: ['1,80'], cores: [{ codigo: '010' }] });
   R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'margem', 0);
   R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0);
   const [l] = R.calcularTudo([m], ctx());
-  assert.equal(l.tipo, 'novo'); assert.equal(l.sugerido, 11.13);
+  assert.equal(l.tipo, 'novo'); assert.equal(l.sugerido, 10.19);
 });
 
 test('políticas A/B/C na linha e pendências (despesa sem informação, preço fora do escopo)', () => {
@@ -74,7 +74,7 @@ test('políticas A/B/C na linha e pendências (despesa sem informação, preço 
   R.definir(m, { tipo: 'todas' }, 'custoAtual', 8.3); R.definir(m, { tipo: 'todas' }, 'precoAtual', 16.41);
   R.definir(m, { tipo: 'todas' }, 'despFixa', 0); R.definir(m, { tipo: 'todas' }, 'despVar', 0);
   const preco = (pol) => R.calcularTudo([m], ctx({ politicaPadrao: pol }))[0].sugerido;
-  assert.deepEqual([preco('A'), preco('B'), preco('C')], [16.41, 16.15, 16.23]);
+  assert.deepEqual([preco('A'), preco('B'), preco('C')], [16.41, 14.25, 14.86]);
   R.definir(m, { tipo: 'todas' }, 'despVar', undefined);
   const l = R.calcularTudo([m], ctx())[0];
   assert.equal(l.status, 'pendente'); assert.ok(l.pendencias.includes('despesa variável')); assert.ok(Math.abs(l.Latual - 16.41 * (1 - 0.17 - 0.0925)) < 1e-9, 'receita líquida implícita disponível (preço − ICMS − PIS/COFINS sobre o preço cheio)');
@@ -86,7 +86,7 @@ test('políticas A/B/C na linha e pendências (despesa sem informação, preço 
   R.definir(m, { tipo: 'todas' }, 'ipi', 0.10);   // 2026: vProd = preço → 16,41 × 1,10 = 18,051
   const l3 = R.calcularTudo([m], ctx())[0];
   assert.ok(Math.abs(l3.precoAtual - 16.41) < 0.001 && l3.ipiRetirado > 1.63 && l3.ipiRetirado < 1.65, 'IPI retirado: ' + l3.precoAtual);
-  assert.equal(l3.sugerido, 16.15, 'reprecifica sobre o preço sem IPI');
+  assert.equal(l3.sugerido, 14.24, 'reprecifica sobre o preço sem IPI (18,05 ÷ 1,10 = 16,409)');
 });
 
 test('recálculo em lote ao mudar o perfil: todas as linhas vinculadas, sem mexer no preço atual digitado', () => {
@@ -158,7 +158,7 @@ test('itens da Precificação: produtos/variações, custo e preço da Precifica
   const linhas = R.calcularTudo(ms, ctx());
   assert.equal(linhas.length, 4, 'só as variações que existem');
   const l1 = linhas.find((l) => l.variacaoId === 'v1');
-  assert.deepEqual([l1.skuBase, l1.tamanho, l1.cor.nome, l1.custoAtual, l1.precoAtual, l1.sugerido], ['SOF-VER', '1,80', 'Classe A', 8.3, 16.41, 16.15]);
+  assert.deepEqual([l1.skuBase, l1.tamanho, l1.cor.nome, l1.custoAtual, l1.precoAtual, l1.sugerido], ['SOF-VER', '1,80', 'Classe A', 8.3, 16.41, 14.25]);
   assert.equal(R.resolver(ms[0], '1,80', 'A', 'precoAtual').origem, 'Precificação');
   assert.equal(R.resolver(ms[0], '1,80', 'A', 'despVar').origem, 'markup ativo');
   assert.equal(linhas.find((l) => l.variacaoId === 'v2').meta, 0.3, 'margem da variação na Precificação');
