@@ -25,6 +25,7 @@
     margem: { rotulo: 'Margem desejada', tipo: 'pct' },
     despFixa: { rotulo: 'Desp. fixa (% receita líquida)', tipo: 'pct' },
     despVar: { rotulo: 'Desp. variável (% preço)', tipo: 'pct' },
+    comissao: { rotulo: 'Comissão (% do valor do produto)', tipo: 'pct' },
     despFixaF: { rotulo: 'Desp. fixa futura', tipo: 'pct', vazioUsa: 'despFixa' },
     despVarF: { rotulo: 'Desp. variável futura', tipo: 'pct', vazioUsa: 'despVar' },
     precoComIpi: { rotulo: 'Preço atual inclui IPI', tipo: 'bool' },
@@ -122,7 +123,8 @@
     linha.custoAtual = cA.valor; linha.custoFuturo = cF.valor; linha.custoInfo = { atual: cA, futuro: cF };
     linha.meta = num(R('margem').valor);
     const f0 = num(R('despFixa').valor), v0 = num(R('despVar').valor), fF = num(R('despFixaF').valor), vF = num(R('despVarF').valor);
-    linha.desp = { f0, v0, fF, vF };
+    const w = num(R('comissao').valor);   // comissão sobre o valor do produto (vazia = 0)
+    linha.desp = { f0, v0, fF, vF, w };
     let P0 = num(R('precoAtual').valor);
     linha.precoInformado = P0;
     linha.precoAtual = P0;
@@ -145,11 +147,11 @@
     if (P0 === null && !linha.pendencias.length) {
       // produto novo: custo + despesas + margem desejada → preço (cenário futuro); cenário atual para comparação
       linha.tipo = 'novo';
-      linha.novoAtual = M.precoPorMargem({ C: cA.valor, f: f0, v: v0, m: linha.meta, base, creditavelCliente: op.creditavelCliente }, aA);
-      linha.escolhido = M.precoPorMargem({ C: cF.valor, f: fF, v: vF, m: linha.meta, base, creditavelCliente: op.creditavelCliente }, aF);
+      linha.novoAtual = M.precoPorMargem({ C: cA.valor, f: f0, v: v0, w, m: linha.meta, base, creditavelCliente: op.creditavelCliente }, aA);
+      linha.escolhido = M.precoPorMargem({ C: cF.valor, f: fF, v: vF, w, m: linha.meta, base, creditavelCliente: op.creditavelCliente }, aF);
     } else {
       linha.tipo = 'em_linha';
-      linha.rep = M.reprecificar({ P: P0, C: cA.valor, f: f0, v: v0 }, { C: cF.valor, f: fF, v: vF }, base, aA, aF, op);
+      linha.rep = M.reprecificar({ P: P0, C: cA.valor, f: f0, v: v0, w }, { C: cF.valor, f: fF, v: vF, w }, base, aA, aF, op);
       linha.atual = linha.rep.atual;
       linha.escolhido = linha.rep[politica] || null;
       (linha.rep.erros || []).forEach((e) => linha.erros.push(e));
@@ -177,7 +179,7 @@
   function calcularTudo(modelos, ctx) { const out = []; modelos.forEach((m) => variantes(m).forEach((v) => out.push(calcular(m, v, ctx)))); return out; }
 
   /* ---------- Itens da Precificação (produtos e variações) → modelos da Reforma ----------
-     produtos: DB.produtos. op = { precoDe(v) → preço atual (R$), despVar (fração), margemPadrao (fração), ajustes: [{id, porComb}] }
+     produtos: DB.produtos. op = { precoDe(v) → preço atual (R$), despVar (fração, sobre o preço), comissao (fração, sobre o valor do produto), margemPadrao (fração), ajustes: [{id, porComb}] }
      Custo e preço vêm da Precificação; a Reforma pode sobrescrever por variação (ajustes). */
   function modelosDeProdutos(produtos, op) {
     const tec = (v) => (v.tecido && v.tecido !== '—') ? String(v.tecido) : '—';
@@ -188,7 +190,7 @@
       m.tamanhos = tams; m.cores = tecs.map((t) => ({ codigo: t, nome: t === '—' ? '' : 'Classe ' + t }));   // sem o limite 4×4 do catálogo próprio
       m.skuExibir = p.codigo; m.produtoId = p.id; m.familia = p.familia; m.baseMargem = 'P';
       m.rotuloExterno = 'Precificação'; m.rotuloPadrao = 'markup ativo';
-      m.padrao = { despFixa: 0, despVar: op.despVar, margem: op.margemPadrao };
+      m.padrao = { despFixa: 0, despVar: op.despVar, comissao: op.comissao == null ? 0 : op.comissao, margem: op.margemPadrao };
       m.porComb = aj ? aj.porComb : {};
       m.externo = {}; m.somente = []; m.varIds = {};
       p.variacoes.forEach((v) => {
@@ -306,11 +308,11 @@
   }
   function aoaInterno(linhas, cab, rotCor) {
     const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Política', 'Base da margem',
-      'Custo hoje', 'Custo 2027', 'Desp. fixa %', 'Desp. variável %', 'Preço atual', 'Receita líquida hoje', 'Margem hoje %', 'Preço sugerido (2027)', 'Var. R$', 'Var. %', 'Margem 2027 %', 'Resultado 2027 R$',
+      'Custo hoje', 'Custo 2027', 'Desp. fixa %', 'Desp. variável %', 'Comissão % (valor do produto)', 'Preço atual', 'Receita líquida hoje', 'Margem hoje %', 'Preço sugerido (2027)', 'Var. R$', 'Var. %', 'Margem 2027 %', 'Resultado 2027 R$',
       'k hoje', 'k 2027', 'CBS 2027 R$', 'IBS 2027 R$', 'ICMS 2027 R$', 'PIS/COFINS 2027 R$', 'Status', 'Pendências', 'Mensagens'];
     const rows = linhas.map((l) => { const t = l.escolhido && l.escolhido.trib; return [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.ativo ? 'S' : 'N', l.perfilNome, l.perfilVersao,
       ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Preço ao cliente',
-      l.custoAtual ?? '', l.custoFuturo ?? '', pct(l.desp && l.desp.f0), pct(l.desp && l.desp.v0), l.precoAtual ?? '', l.Latual == null ? '' : Math.round(l.Latual * 100) / 100,
+      l.custoAtual ?? '', l.custoFuturo ?? '', pct(l.desp && l.desp.f0), pct(l.desp && l.desp.v0), pct(l.desp && l.desp.w), l.precoAtual ?? '', l.Latual == null ? '' : Math.round(l.Latual * 100) / 100,
       pct(l.margemAtual), l.sugerido ?? '', l.varR ?? '', pct(l.varP), pct(l.margemFutura), l.resultadoFuturo == null ? '' : Math.round(l.resultadoFuturo * 100) / 100,
       l.aliqAtual && l.aliqAtual.k ? M.num(l.aliqAtual.k) : '', l.aliqFuturo && l.aliqFuturo.k ? M.num(l.aliqFuturo.k) : '',
       t ? M.num(M.centavos(t.cbs)) : '', t ? M.num(M.centavos(t.ibs)) : '', t ? M.num(M.centavos(t.icms)) : '', t ? M.num(M.centavos(t.pisCofins)) : '',

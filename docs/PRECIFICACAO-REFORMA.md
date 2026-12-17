@@ -11,7 +11,8 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 - **Custo e preço atual** vêm da Precificação (preço digitado ou, sem ele, o sugerido pelo markup ativo).
   Aparecem em cinza; digitar um valor na Reforma ajusta **só a Reforma** (a Precificação não muda) e apagar
   volta ao valor da Precificação. Mudou na Precificação → muda na Reforma.
-- **Despesas e margem** vêm do markup ativo: despesas + comissão viram despesa variável sobre o preço; a margem
+- **Despesas e margem** vêm do markup ativo: despesas viram despesa variável sobre o preço e a comissão incide
+  sobre o valor do produto (receita + ICMS); a margem
   desejada é a da variação (ou a margem-alvo do markup). Os **impostos do markup são substituídos pelo cenário
   fiscal** — por isso a margem atual da Reforma pode diferir um pouco da Precificação. Ajuste o ICMS do perfil
   fiscal para o da sua operação.
@@ -24,6 +25,8 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 - **2 · A partir do custo da matéria-prima**: informe o custo, a margem e a comissão (% do preço). Mostra hoje e
   2027 lado a lado: custo + comissão + lucro = receita sem impostos; + ICMS (e PIS/COFINS hoje) = valor do produto;
   + CBS e IBS por fora (2027) = **preço de venda**.
+- **Comissão**: paga sobre o **valor do produto** (receita sem impostos + ICMS), sem CBS/IBS. Hoje o valor do
+  produto é o próprio preço; em 2027 a comissão não incide sobre a CBS e o IBS.
 - Os dois podem puxar o preço/custo de um item da Precificação. As linhas somam exatamente o preço em centavos.
 
 1. **Parâmetros fiscais**: perfil "Padrão" com só o que é configurado, em %: **Hoje** (ICMS, redução da base
@@ -42,7 +45,8 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 - `t = ICMS × (1 − redução da base)`, `p = PIS/COFINS` (só hoje), `r = IBS + CBS` efetivos (2027).
 - `k = P / L`: não somam ao total → `1/[(1−t)(1−p)]`; somam e entram na base do ICMS → `(1+r)/(1−t)`;
   somam e ficam fora → `1/(1−t) + r`. IBS/CBS somando ao total com PIS/COFINS vigente é sinalizado como incompatível.
-- `P = L × k`; resultado `G = L − C − f·L − v·P` (f = despesa fixa sobre L; v = despesa variável sobre P).
+- `P = L × k`; resultado `G = L − C − f·L − v·P − w·vProd` (f = despesa fixa sobre L; v = despesa variável sobre P;
+  w = comissão sobre o valor do produto `vProd = L + ICMS`, sem CBS/IBS).
 - Produto novo / preservar margem: `L = C / [1 − f − v·k − m·b]` (b = 1 margem sobre L; b = k margem sobre P).
 - Produto em linha: a partir do preço atual, `L = P / k` (hoje). Em 2027: **A** manter preço, **B** preservar margem %
   (mesma base), **C** preservar resultado em R$ `L = (C + G) / (1 − f − v·k)` com custo e despesas futuros.

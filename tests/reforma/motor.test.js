@@ -95,7 +95,7 @@ test('Pendências e erros', () => {
   assert.ok(M.aliquotasAno(perfil, 2040).erros.length, 'ano inexistente');
 });
 
-test('Cálculo 1 (do preço de venda): mantém o líquido da empresa, ICMS embutido e CBS/IBS por fora', () => {
+test('Cálculo 1 (do preço de venda): mantém o líquido da empresa, ICMS embutido, CBS/IBS por fora, comissão sobre o valor do produto', () => {
   const pf = M.perfilPadrao(); const h = M.aliquotasAno(pf, 2026), f = M.aliquotasAno(pf, 2027);
   const r = M.calcularDoPreco(1641, 0.03, h, f);
   assert.deepEqual(r.erros, []);
@@ -104,9 +104,11 @@ test('Cálculo 1 (do preço de venda): mantém o líquido da empresa, ICMS embut
   assert.equal(v(r.novo, 'liquido'), 1186.81, 'líquido da empresa igual');
   assert.equal(M.num(r.novo.L.plus(r.novo.icms)), v(r.novo, 'vProd'), 'receita + ICMS embutido = valor do produto');
   assert.equal(M.num(r.novo.vProd.plus(r.novo.cbs).plus(r.novo.ibs)), v(r.novo, 'P'), 'valor do produto + CBS + IBS = preço');
-  assert.equal(v(r.novo, 'P'), 1658.18);
+  assert.equal(v(r.novo, 'P'), 1652.34);
+  assert.equal(v(r.novo, 'com'), M.num(M.centavos(r.novo.vProd.times(0.03))), 'comissão = 3% do valor do produto (sem CBS/IBS)');
+  assert.equal(v(r.hoje, 'com'), M.num(M.centavos(r.hoje.P.times(0.03))), 'hoje o valor do produto é o próprio preço');
   assert.equal(v(r.novo, 'pis'), 0, 'sem PIS/COFINS em 2027');
-  assert.ok(M.calcularDoPreco(1641, 0.8, h, f).erros.length, 'comissão impossível gera mensagem');
+  assert.ok(M.calcularDoPreco(1641, 0.9, h, f).erros.length, 'comissão impossível gera mensagem');
   assert.ok(M.calcularDoPreco(null, 0.03, h, f).erros.length, 'sem preço: pede o preço');
 });
 
@@ -119,8 +121,18 @@ test('Cálculo 2 (do custo): preço de hoje e de 2027 com a margem e a comissão
     assert.equal(M.num(col.L.plus(col.icms).plus(col.pis).plus(col.cbs).plus(col.ibs)), M.num(col.P), 'linhas somam o preço');
     assert.ok(Math.abs(M.num(col.margem) - 0.30) < 0.0001, 'margem de 30% sobre o preço');
   }
-  assert.deepEqual([M.num(r.hoje.P), M.num(r.novo.P)], [1890.25, 1924.32]);
+  assert.deepEqual([M.num(r.hoje.P), M.num(r.novo.P)], [1890.25, 1912.68]);
+  assert.equal(M.num(r.novo.com), M.num(M.centavos(r.novo.vProd.times(0.03))), 'comissão sobre o valor do produto');
   // conferência com a fórmula geral (2027, margem 0, sem comissão = R$ 11,13 para custo 8,30)
   assert.equal(M.num(M.calcularDoCusto(8.3, 0, 0, h, f).novo.P), 11.13);
   assert.ok(M.calcularDoCusto(800, 0.6, 0.2, h, f).erros.length, 'margem + comissão impossíveis');
+});
+
+test('comissão sobre o valor do produto na reprecificação (hoje igual; 2027 sem CBS/IBS na base)', () => {
+  const pf = M.perfilPadrao(); const h = M.aliquotasAno(pf, 2026), f = M.aliquotasAno(pf, 2027);
+  assert.equal(M.num(M.fatorProduto(h)), M.num(h.k), 'hoje valor do produto = preço');
+  const r = M.reprecificar({ P: 1641, C: 800, f: 0, v: 0, w: 0.03 }, { C: 800, f: 0, v: 0, w: 0.03 }, 'P', h, f);
+  const G0 = M.num(r.atual.G); assert.ok(Math.abs(G0 - (1641 / M.num(h.k) - 800 - 0.03 * 1641)) < 1e-9, 'hoje: comissão sobre o preço');
+  assert.ok(Math.abs(M.num(r.C.G) - G0) < 0.01, 'preservar resultado com a nova base de comissão');
+  assert.equal(M.num(r.C.P), M.num(M.calcularDoPreco(1641, 0.03, h, f).novo.P), 'mesmo preço da calculadora 1 (R$ 1.652,34)');
 });
