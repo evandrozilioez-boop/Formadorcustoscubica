@@ -5,7 +5,7 @@
      t = ICMS nominal × (1 − redução da base)
      p = PIS/COFINS aplicável (só onde vigente)          r = IBS efetivo + CBS efetiva
      k = P / L:
-       IBS/CBS não somam ao total ............ k = 1 / [(1 − t)(1 − p)]
+       IBS/CBS não somam ao total (hoje) ..... k = 1 / (1 − t − p)   (ICMS e PIS/COFINS sobre o preço cheio)
        somam e entram na base do ICMS ........ k = (1 + r) / (1 − t)
        somam e ficam fora da base do ICMS .... k = 1 / (1 − t) + r
      L = receita líquida, P = preço ao cliente, C = custo líquido,
@@ -88,11 +88,12 @@
     const r = cbs.plus(ibs);
     if (t.gte(1)) erros.push('ICMS efetivo (t) ≥ 100%: fator k impossível.');
     if (p.gte(1)) erros.push('PIS/COFINS ≥ 100%: fator k impossível.');
+    if (!soma && t.plus(p).gte(1)) erros.push('ICMS + PIS/COFINS ≥ 100%: fator k impossível.');
     if (soma && p.gt(0)) erros.push('Perfil incompatível: IBS/CBS somam ao total e há PIS/COFINS vigente — combinação não suportada pelo cálculo.');
     [['CBS', cbs], ['IBS', ibs], ['ICMS', t], ['PIS/COFINS', p]].forEach(([nm, x]) => { if (x.lt(0)) erros.push(nm + ' negativo.'); });
     let k = null;
     if (!erros.length) {
-      if (!soma) k = d(1).div(d(1).minus(t).times(d(1).minus(p)));
+      if (!soma) k = d(1).div(d(1).minus(t).minus(p));   // hoje: ICMS e PIS/COFINS calculados sobre o preço cheio
       else if (naBase) k = d(1).plus(r).div(d(1).minus(t));
       else k = d(1).div(d(1).minus(t)).plus(r);
     }
@@ -105,13 +106,13 @@
     L = d(L);
     const cbs = L.times(a.cbs), ibs = L.times(a.ibs);
     let vProd;
-    if (!a.somaTotal) vProd = L.div(d(1).minus(a.t).times(d(1).minus(a.p)));
+    if (!a.somaTotal) vProd = L.div(d(1).minus(a.t).minus(a.p));
     else if (a.naBase) vProd = L.plus(cbs).plus(ibs).div(d(1).minus(a.t)).minus(cbs.plus(ibs));
     else vProd = L.div(d(1).minus(a.t));
     const baseIcms = a.naBase ? vProd.plus(cbs).plus(ibs) : vProd;
     const icms = baseIcms.times(a.t);
     const preco = vProd.plus(a.somaTotal ? cbs.plus(ibs) : 0);
-    const pisCofins = vProd.minus(icms).times(a.p);
+    const pisCofins = vProd.times(a.p);                       // PIS/COFINS sobre o preço cheio do produto
     const tribTotal = icms.plus(pisCofins).plus(a.somaTotal ? cbs.plus(ibs) : 0);
     // visão do lojista: só desconta IBS/CBS se somaram ao total E se marcados como creditáveis para o cliente
     const custoLojista = (a.somaTotal && creditavelCliente) ? preco.minus(cbs.plus(ibs)) : preco;
@@ -227,7 +228,12 @@
     const hoje = colunaDePreco(d(P0).div(aHoje.k), aHoje, c);   // P0 já é um preço em centavos: reconstrói as linhas de hoje
     const div = d(1).minus(d(c).times(fatorProduto(a27)));
     if (div.lte(0)) return { erros: ['Comissão alta demais: não há preço que cubra a comissão em 2027.'] };
-    const novo = colunaDePreco(hoje.liquido.div(div), a27, c);
+    let novo = colunaDePreco(hoje.liquido.div(div), a27, c);
+    // centavos: escolhe o menor preço em que a empresa recebe pelo menos o mesmo líquido de hoje
+    for (let delta = -2; delta <= 3; delta++) {
+      const cand = colunaDePreco(novo.P.plus(d(delta).div(100)).div(a27.k), a27, c);
+      if (cand.liquido.gte(hoje.liquido)) { if (cand.P.lt(novo.P) || novo.liquido.lt(hoje.liquido)) novo = cand; break; }
+    }
     return { erros: [], hoje, novo, varR: novo.P.minus(hoje.P), varP: novo.P.div(hoje.P).minus(1) };
   }
   // Cálculo 2 — a partir do custo da matéria-prima: preço de venda para a margem (sobre o preço) e a comissão (sobre o valor do produto).
