@@ -126,7 +126,7 @@ function rfCalc1HTML() {
     <tr class="sec"><td colspan="2">Hoje</td></tr>
     ${rfL('Preço de venda hoje', M(h.P), 'tot')}
     ${rfL(`(−) ICMS ${rfP(N(aH.t))} (embutido)`, M(h.icms), 'menos')}
-    ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} (embutido)`, M(h.pis), 'menos')}
+    ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} (sobre o preço cheio)`, M(h.pis), 'menos')}
     ${rfL('(=) Receita sem impostos', M(h.L))}
     ${rfL(`(−) Comissão ${cp} (sobre o valor do produto = preço)`, M(h.com), 'menos')}
     ${rfL('(=) Líquido da empresa', M(h.liquido), 'tot')}

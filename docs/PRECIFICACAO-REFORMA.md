@@ -43,7 +43,8 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 ## Regras de cálculo (motor: `public/reforma/motor.js`)
 
 - `t = ICMS × (1 − redução da base)`, `p = PIS/COFINS` (só hoje), `r = IBS + CBS` efetivos (2027).
-- `k = P / L`: não somam ao total → `1/[(1−t)(1−p)]`; somam e entram na base do ICMS → `(1+r)/(1−t)`;
+- `k = P / L`: hoje (não somam ao total) → `1/(1 − t − p)`, com ICMS e PIS/COFINS sobre o **preço cheio**
+  (ex.: 100 − 12,00 de ICMS 12% − 9,25 de PIS/COFINS = 78,75); somam e entram na base do ICMS → `(1+r)/(1−t)`;
   somam e ficam fora → `1/(1−t) + r`. IBS/CBS somando ao total com PIS/COFINS vigente é sinalizado como incompatível.
 - `P = L × k`; resultado `G = L − C − f·L − v·P − w·vProd` (f = despesa fixa sobre L; v = despesa variável sobre P;
   w = comissão sobre o valor do produto `vProd = L + ICMS`, sem CBS/IBS).
@@ -63,9 +64,9 @@ O menu fica logo abaixo de **Precificação** e usa **os mesmos itens**: cada pr
 npm test        # node --test (motor + catálogo/importação)
 ```
 
-Conferem casos publicados de formação de preço (R$ 51.386,85 · 53.185,39 · 53.135,03 · ICMS 1.438,83), k e preço
+Conferem PIS/COFINS sobre o preço cheio (100 − 12,00 − 9,25 = 78,75), casos publicados de formação de preço (R$ 51.386,85 · 53.185,39 · 53.135,03 · ICMS 1.438,83), k e preço
 de hoje e de 2027 (R$ 11,13; preço 16,41 → receita líquida 12,24 e margem 23,99%), a reprecificação
-hoje → 2027 (16,41 · 16,66 · 16,57), a conversão de perfis antigos para hoje + 2027, itens/custo/preço vindos da Precificação com ajuste só na
+hoje → 2027 (16,41 · 16,15 · 16,23), a conversão de perfis antigos para hoje + 2027, itens/custo/preço vindos da Precificação com ajuste só na
 Reforma, grade completa e parcial, sobrescrita por variante, IPI e recálculo em lote ao alterar um perfil.
 
 ## Arquivos
