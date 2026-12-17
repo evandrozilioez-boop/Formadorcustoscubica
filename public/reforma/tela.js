@@ -132,10 +132,9 @@ function rfCalc1HTML() {
     ${rfL('(=) Líquido da empresa', M(h.liquido), 'tot')}
     <tr class="sec"><td colspan="2">2027 — novo preço</td></tr>
     ${rfL('Líquido da empresa (o mesmo de hoje)', M(n.liquido), 'tot')}
-    ${rfL(`(+) Comissão ${cp} do valor do produto`, M(n.com), 'mais')}
-    ${rfL('(=) Receita sem impostos', M(n.L))}
     ${rfL(`(+) ICMS ${rfP(N(aF.t))} (embutido${aF.naBase ? '; base inclui CBS/IBS' : ''})`, M(n.icms), 'mais')}
-    ${rfL('(=) Valor do produto', M(n.vProd))}
+    ${rfL(`(+) Comissão ${cp} do valor do produto (antes da CBS/IBS)`, M(n.com), 'mais')}
+    ${rfL('(=) Valor do produto', M(n.vProd), 'tot')}
     ${rfL(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, M(n.cbs), 'mais')}
     ${rfL(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, M(n.ibs), 'mais')}
     ${rfL('(=) PREÇO DE VENDA 2027', M(n.P), 'fim')}
@@ -149,12 +148,11 @@ function rfCalc2HTML() {
   const h = r.hoje, n = r.novo, M = (x) => rfM(N(x)), lin = (rot, a, b, cls) => `<tr class="${cls || ''}"><td>${rot}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   return `<table class="rf-conta"><thead><tr><th></th><th class="num">Hoje</th><th class="num">2027</th></tr></thead><tbody>
     ${lin('Custo da matéria-prima', M(h.custo), M(n.custo), 'tot')}
-    ${lin(`(+) Comissão ${rfP(c)} do valor do produto`, M(h.com), M(n.com), 'mais')}
     ${lin(`(+) Lucro (margem ${rfP(m)} do preço)`, M(h.lucro), M(n.lucro), 'mais')}
-    ${lin('(=) Receita sem impostos', M(h.L), M(n.L))}
     ${lin(`(+) ICMS embutido (${rfP(N(aH.t))} / ${rfP(N(aF.t))})`, M(h.icms), M(n.icms), 'mais')}
     ${lin(`(+) PIS/COFINS embutido (${rfP(N(aH.p))})`, M(h.pis), '—', 'mais')}
-    ${lin('(=) Valor do produto', M(h.vProd), M(n.vProd))}
+    ${lin(`(+) Comissão ${rfP(c)} do valor do produto (antes da CBS/IBS)`, M(h.com), M(n.com), 'mais')}
+    ${lin('(=) Valor do produto', M(h.vProd), M(n.vProd), 'tot')}
     ${lin(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, '—', M(n.cbs), 'mais')}
     ${lin(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, '—', M(n.ibs), 'mais')}
     ${lin('(=) PREÇO DE VENDA', M(h.P), M(n.P), 'fim')}
