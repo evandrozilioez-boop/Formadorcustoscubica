@@ -8,7 +8,7 @@ let RF = { aba: 'calc', calc: null, busca: '', status: '', modelo: '', exp: {}, 
   previa: null, previaArq: '', acao: 'atualizar', aberta: null, pfSel: null, compraEscopo: 'todas', massaCampo: 'precoAtual' };
 const RF_POL = { A: 'A · Manter preço', B: 'B · Preservar margem %', C: 'C · Preservar resultado R$' };
 const RF_CAMPOS_MATRIZ = [['precoAtual', 'Preço atual'], ['custoAtual', 'Custo líquido atual'], ['custoFuturo', 'Custo líquido futuro'], ['margem', 'Margem desejada'],
-  ['comissao', 'Comissão (% do valor do produto)'], ['despFixa', 'Desp. fixa (% receita líq.)'], ['despVar', 'Desp. variável (% preço)'], ['despFixaF', 'Desp. fixa futura'], ['despVarF', 'Desp. variável futura'],
+  ['comissao', 'Comissão (%)'], ['despFixa', 'Desp. fixa (% preço líq.)'], ['despVar', 'Desp. variável (% preço)'], ['despFixaF', 'Desp. fixa futura'], ['despVarF', 'Desp. variável futura'],
   ['ipi', 'Alíquota de IPI'], ['precoComIpi', 'Preço atual inclui IPI'], ['ativo', 'Ativa']];
 const RF_PCT = new Set(['margem', 'comissao', 'despFixa', 'despVar', 'despFixaF', 'despVarF', 'ipi']);
 const RF_BOOL = new Set(['precoComIpi', 'ativo']);
@@ -100,18 +100,18 @@ function rfOpcoesItens(sel) {
 function rfTabCalc() {
   const C = rfCalcEstado(), pf = rfPerfilCalc(), aH = ReformaMotor.aliquotasAno(pf, 2026), aF = ReformaMotor.aliquotasAno(pf, 2027), N = rfN;
   const campo = (rot, k, ajuda) => `<div class="field"><label>${rot}</label><input class="inp" value="${rfEsc(C[k])}" oninput="rfCalcSet('${k}',this.value)" placeholder="${ajuda || ''}"></div>`;
-  const taxas = aH.erros.length || aF.erros.length ? '' : `Hoje: ICMS ${rfP(N(aH.t))} + PIS/COFINS ${rfP(N(aH.p))}, embutidos no preço · 2027: ICMS ${rfP(N(aF.t))} embutido + CBS ${rfP(N(aF.cbs))} e IBS ${rfP(N(aF.ibs))} por fora`;
+  const taxas = aH.erros.length || aF.erros.length ? '' : `Hoje: ICMS ${rfP(N(aH.t))} + PIS/COFINS ${rfP(N(aH.p))} sobre o preço cheio · 2027: ICMS ${rfP(N(aF.t))} embutido (sobre preço líquido + CBS/IBS) · CBS ${rfP(N(aF.cbs))} e IBS ${rfP(N(aF.ibs))} por fora, na nota`;
   return `<div class="card no-print" style="margin-bottom:14px"><div class="bd row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-      <div style="font-size:13px">⚖️ ${taxas}${aF.naBase ? ' <span class="muted">(CBS/IBS entram na base do ICMS)</span>' : ''}</div>
+      <div style="font-size:13px">⚖️ ${taxas}</div>
       <button class="btn sm" onclick="rfAba('params')">Alterar alíquotas</button></div></div>
     <div class="grid g-2">
-      <div class="card"><div class="hd"><div><h3>1 · A partir do preço de venda</h3><div class="desc">Informe o preço de hoje e a comissão. O novo preço mantém o <b>líquido da empresa</b>, com o ICMS embutido e CBS/IBS por fora. A comissão é paga sobre o valor do produto (receita + ICMS).</div></div></div>
+      <div class="card"><div class="hd"><div><h3>1 · A partir do preço de venda</h3><div class="desc">Informe o preço de hoje e a comissão. O novo preço mantém o <b>preço líquido da empresa</b>: preço de venda 2027 = preço líquido + ICMS embutido + comissão; CBS/IBS vão por fora, na nota.</div></div></div>
         <div class="bd"><div class="field"><label>Puxar o preço de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(1,this.value)">${rfOpcoesItens(C.item1)}</select></div>
-          <div class="grid g-2">${campo('Preço de venda hoje (R$)', 'p0', 'ex.: 1.641,00')}${campo('Comissão (% do valor do produto)', 'c1', 'ex.: 3')}</div>
+          <div class="grid g-2">${campo('Preço de venda hoje (R$)', 'p0', 'ex.: 1.641,00')}${campo('Comissão (%)', 'c1', 'ex.: 3')}</div>
           <div id="rfCalc1">${rfCalc1HTML()}</div></div></div>
-      <div class="card"><div class="hd"><div><h3>2 · A partir do custo da matéria-prima</h3><div class="desc">Informe o custo, a margem e a comissão. O sistema dá o preço de venda de hoje e de 2027, linha a linha. A comissão é paga sobre o valor do produto (receita + ICMS).</div></div></div>
+      <div class="card"><div class="hd"><div><h3>2 · A partir do custo da matéria-prima</h3><div class="desc">Informe o custo, a margem e a comissão. O sistema dá o preço de venda de hoje e de 2027, linha a linha (em 2027, CBS/IBS por fora, na nota).</div></div></div>
         <div class="bd"><div class="field"><label>Puxar o custo de um item da Precificação (opcional)</label><select class="inp" onchange="rfCalcItem(2,this.value)">${rfOpcoesItens(C.item2)}</select></div>
-          <div class="grid g-3">${campo('Custo da matéria-prima (R$)', 'custo', 'ex.: 800,00')}${campo('Margem (% do preço)', 'm', 'ex.: 30')}${campo('Comissão (% do valor do produto)', 'c2', 'ex.: 3')}</div>
+          <div class="grid g-3">${campo('Custo da matéria-prima (R$)', 'custo', 'ex.: 800,00')}${campo('Margem (% do preço de venda)', 'm', 'ex.: 30')}${campo('Comissão (%)', 'c2', 'ex.: 3')}</div>
           <div id="rfCalc2">${rfCalc2HTML()}</div></div></div>
     </div>`;
 }
@@ -125,20 +125,23 @@ function rfCalc1HTML() {
   return `<table class="rf-conta"><tbody>
     <tr class="sec"><td colspan="2">Hoje</td></tr>
     ${rfL('Preço de venda hoje', M(h.P), 'tot')}
-    ${rfL(`(−) ICMS ${rfP(N(aH.t))} (embutido)`, M(h.icms), 'menos')}
+    ${rfL(`(−) ICMS ${rfP(N(aH.t))} (sobre o preço cheio)`, M(h.icms), 'menos')}
     ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} (sobre o preço cheio)`, M(h.pis), 'menos')}
-    ${rfL('(=) Receita sem impostos', M(h.L))}
-    ${rfL(`(−) Comissão ${cp} (sobre o valor do produto = preço)`, M(h.com), 'menos')}
-    ${rfL('(=) Líquido da empresa', M(h.liquido), 'tot')}
-    <tr class="sec"><td colspan="2">2027 — novo preço</td></tr>
-    ${rfL('Líquido da empresa (o mesmo de hoje)', M(n.liquido), 'tot')}
-    ${rfL(`(+) ICMS ${rfP(N(aF.t))} (embutido${aF.naBase ? '; base inclui CBS/IBS' : ''})`, M(n.icms), 'mais')}
-    ${rfL(`(+) Comissão ${cp} do valor do produto (antes da CBS/IBS)`, M(n.com), 'mais')}
-    ${rfL('(=) Valor do produto', M(n.vProd), 'tot')}
-    ${rfL(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, M(n.cbs), 'mais')}
-    ${rfL(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, M(n.ibs), 'mais')}
+    ${rfL(`(−) Comissão ${cp} (sobre o preço)`, M(h.com), 'menos')}
+    ${rfL('(=) Preço líquido da empresa', M(h.liquido), 'tot')}
+    <tr class="sec"><td colspan="2">2027 — base do ICMS</td></tr>
+    ${rfL('Preço líquido (o mesmo de hoje)', M(n.liquido))}
+    ${rfL(`(+) CBS ${rfP(N(aF.cbs))} sobre o preço líquido`, M(n.cbs), 'mais')}
+    ${rfL(`(+) IBS ${rfP(N(aF.ibs))} sobre o preço líquido`, M(n.ibs), 'mais')}
+    ${rfL(`(=) Base para o ICMS → ICMS ${rfP(N(aF.t))} embutido = base ÷ (1 − ${rfP(N(aF.t))}) − base`, M(n.baseIcms))}
+    <tr class="sec"><td colspan="2">2027 — preço de venda</td></tr>
+    ${rfL('Preço líquido', M(n.liquido), 'tot')}
+    ${rfL(`(+) ICMS ${rfP(N(aF.t))} embutido`, M(n.icms), 'mais')}
+    ${rfL(`(+) Comissão ${cp} de (preço líquido + ICMS)`, M(n.com), 'mais')}
     ${rfL('(=) PREÇO DE VENDA 2027', M(n.P), 'fim')}
-    ${rfL('Diferença sobre hoje', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
+    ${rfL('Diferença sobre o preço de hoje', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
+    ${rfL(`(+) CBS + IBS por fora (na nota)`, M(n.cbs.plus(n.ibs)), 'mais')}
+    ${rfL('(=) Total da nota 2027', M(n.nota), 'tot')}
   </tbody></table>`;
 }
 function rfCalc2HTML() {
@@ -148,16 +151,17 @@ function rfCalc2HTML() {
   const h = r.hoje, n = r.novo, M = (x) => rfM(N(x)), lin = (rot, a, b, cls) => `<tr class="${cls || ''}"><td>${rot}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   return `<table class="rf-conta"><thead><tr><th></th><th class="num">Hoje</th><th class="num">2027</th></tr></thead><tbody>
     ${lin('Custo da matéria-prima', M(h.custo), M(n.custo), 'tot')}
-    ${lin(`(+) Lucro (margem ${rfP(m)} do preço)`, M(h.lucro), M(n.lucro), 'mais')}
-    ${lin(`(+) ICMS embutido (${rfP(N(aH.t))} / ${rfP(N(aF.t))})`, M(h.icms), M(n.icms), 'mais')}
-    ${lin(`(+) PIS/COFINS embutido (${rfP(N(aH.p))})`, M(h.pis), '—', 'mais')}
-    ${lin(`(+) Comissão ${rfP(c)} do valor do produto (antes da CBS/IBS)`, M(h.com), M(n.com), 'mais')}
-    ${lin('(=) Valor do produto', M(h.vProd), M(n.vProd), 'tot')}
-    ${lin(`(+) CBS ${rfP(N(aF.cbs))} (por fora)`, '—', M(n.cbs), 'mais')}
-    ${lin(`(+) IBS ${rfP(N(aF.ibs))} (por fora)`, '—', M(n.ibs), 'mais')}
+    ${lin(`(+) Lucro (margem ${rfP(m)} do preço de venda)`, M(h.lucro), M(n.lucro), 'mais')}
+    ${lin('(=) Preço líquido', M(h.liquido), M(n.liquido), 'tot')}
+    ${lin(`(+) ICMS embutido (${rfP(N(aH.t))} sobre o preço · ${rfP(N(aF.t))} sobre preço líquido + CBS/IBS)`, M(h.icms), M(n.icms), 'mais')}
+    ${lin(`(+) PIS/COFINS ${rfP(N(aH.p))} sobre o preço`, M(h.pis), '—', 'mais')}
+    ${lin(`(+) Comissão ${rfP(c)} (hoje sobre o preço · 2027 sobre preço líquido + ICMS)`, M(h.com), M(n.com), 'mais')}
     ${lin('(=) PREÇO DE VENDA', M(h.P), M(n.P), 'fim')}
-    ${lin('Margem real sobre o preço', rfP(N(h.margem)), rfP(N(n.margem)), 'dif')}
-    ${lin('Diferença 2027 sobre hoje', '', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
+    ${lin(`(+) CBS ${rfP(N(aF.cbs))} por fora (na nota)`, '—', M(n.cbs), 'mais')}
+    ${lin(`(+) IBS ${rfP(N(aF.ibs))} por fora (na nota)`, '—', M(n.ibs), 'mais')}
+    ${lin('(=) Total da nota', M(h.nota), M(n.nota), 'tot')}
+    ${lin('Margem real sobre o preço de venda', rfP(N(h.margem)), rfP(N(n.margem)), 'dif')}
+    ${lin('Diferença do preço de venda 2027 sobre hoje', '', `${N(r.varR) >= 0 ? '+' : ''}${M(r.varR)} (${N(r.varP) >= 0 ? '+' : ''}${rfP(N(r.varP))})`, 'dif')}
   </tbody></table>`;
 }
 function rfCalcSet(k, v) { rfCalcEstado()[k] = v; const a = el('rfCalc1'), b = el('rfCalc2'); if (a && (k === 'p0' || k === 'c1')) a.innerHTML = rfCalc1HTML(); if (b && (k === 'custo' || k === 'm' || k === 'c2')) b.innerHTML = rfCalc2HTML(); }
@@ -188,7 +192,7 @@ function rfTabTabela() {
       <div class="field" style="margin:0"><label>Cenários</label><div class="inp" style="background:var(--surface-2);white-space:nowrap">Hoje → <b>2027</b></div></div>
       <div class="field" style="margin:0;min-width:200px"><label>Perfil fiscal padrão</label><select class="inp" onchange="rfSetCfg('perfilPadraoId',this.value)">${DB.reformaPerfis.map((p) => `<option value="${p.id}" ${p.id === c.perfilPadraoId ? 'selected' : ''}>${rfEsc(p.nome)} (v${p.versao || 1})</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label>Política (tabela)</label><select class="inp" onchange="rfSetCfg('politicaPadrao',this.value)">${Object.entries(RF_POL).map(([k, l]) => `<option value="${k}" ${c.politicaPadrao === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field" style="margin:0"><label>Margem sobre</label><select class="inp" onchange="rfSetCfg('baseMargemPadrao',this.value)"><option value="P" ${c.baseMargemPadrao === 'P' ? 'selected' : ''}>Preço ao cliente</option><option value="L" ${c.baseMargemPadrao === 'L' ? 'selected' : ''}>Receita líquida</option></select></div>
+      <div class="field" style="margin:0"><label>Margem sobre</label><select class="inp" onchange="rfSetCfg('baseMargemPadrao',this.value)"><option value="P" ${c.baseMargemPadrao === 'P' ? 'selected' : ''}>Preço de venda</option><option value="L" ${c.baseMargemPadrao === 'L' ? 'selected' : ''}>Preço líquido</option></select></div>
       <label class="row" style="gap:6px;font-size:12.5px;margin-bottom:8px"><input type="checkbox" ${c.creditavelCliente ? 'checked' : ''} onchange="rfSetCfg('creditavelCliente',this.checked)"> IBS/CBS creditáveis para o cliente</label>
     </div>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
@@ -200,7 +204,7 @@ function rfTabTabela() {
       ${ed ? `<button class="btn sm" onclick="rfSalvarTabela()">💾 Salvar tabela</button>` : ''}
       <button class="btn sm" onclick="rfExportar('comercial')">⬇ XLSX comercial</button><button class="btn sm" onclick="rfExportar('interno')">⬇ XLSX interno</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:8px">Itens, custo e preço atual: <b>Precificação</b> (em cinza; digite para ajustar só aqui) · despesas e margem: markup ativo <b>${rfEsc((typeof markupAtivoObj === 'function' && markupAtivoObj() || {}).nome || '')}</b> — despesas ${rfP(rfDespVar())} sobre o preço, comissão ${rfP(rfComissao())} sobre o valor do produto (receita + ICMS), margem-alvo ${rfP(num(DB.margemAlvo) / 100)} (impostos do markup substituídos pelo cenário fiscal).</div>
+    <div class="muted" style="font-size:11.5px;margin-top:8px">Itens, custo e preço atual: <b>Precificação</b> (em cinza; digite para ajustar só aqui) · despesas e margem: markup ativo <b>${rfEsc((typeof markupAtivoObj === 'function' && markupAtivoObj() || {}).nome || '')}</b> — despesas ${rfP(rfDespVar())} sobre o preço, comissão ${rfP(rfComissao())} (em 2027 sobre preço líquido + ICMS), margem-alvo ${rfP(num(DB.margemAlvo) / 100)} (impostos do markup substituídos pelo cenário fiscal).</div>
   </div></div>`;
   if (RF.sel.size) h += rfBarraSelecao(ed);
   if (RF.det) { const l = todas.find((x) => x.key === RF.det); if (l) h += rfMemoriaHTML(l); }
@@ -258,7 +262,7 @@ function rfBarraSelecao(ed) {
 function rfMemoriaHTML(l) {
   const N = rfN, tr = (rot, v, cls) => `<tr><td>${rot}</td><td class="num ${cls || ''}">${v}</td></tr>`;
   const aliq = (a, rot) => !a ? '' : (a.erros && a.erros.length ? `<div class="rf-msg-erro">${a.erros.map(rfEsc).join('<br>')}</div>` :
-    `<table class="rf-mini"><tbody>${tr(rot, '')}${tr('ICMS efetivo (t)', rfP(N(a.t)))}${tr('PIS/COFINS (p)', rfP(N(a.p)))}${a.somaTotal ? tr('CBS', rfP(N(a.cbs))) + tr('IBS', rfP(N(a.ibs))) + tr('IBS/CBS na base do ICMS?', a.naBase ? 'sim' : 'não') : ''}${tr('<b>Fator k</b> (preço ÷ receita líq.)', '<b>' + N(a.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 }) + '</b>')}</tbody></table>`);
+    `<table class="rf-mini"><tbody>${tr(rot, '')}${tr('ICMS efetivo (t)', rfP(N(a.t)))}${tr('PIS/COFINS (p)', rfP(N(a.p)))}${a.somaTotal ? tr('CBS', rfP(N(a.cbs))) + tr('IBS', rfP(N(a.ibs))) + tr('IBS/CBS na base do ICMS?', a.naBase ? 'sim' : 'não') : ''}${tr('<b>Fator k</b> (preço de venda ÷ preço líquido, sem comissão)', '<b>' + N(a.k).toLocaleString('pt-BR', { maximumFractionDigits: 6 }) + '</b>')}</tbody></table>`);
   const ci = l.custoInfo || {}, orig = (x) => x && x.origem ? ` <span class="muted" style="font-size:11px">(${x.origem})</span>` : '';
   const pol = (r, k) => {
     if (!r) return `<td class="muted">—</td>`;
@@ -266,27 +270,27 @@ function rfMemoriaHTML(l) {
     if (!r.P) return `<td class="muted">pendente: ${rfEsc((r.pendentes || []).join(', '))}</td>`;
     const P = N(r.P), P0 = l.precoAtual;
     return `<td class="${l.politica === k ? 'rf-escolhida' : ''}">${[['Preço exato', r.Pexato != null ? N(r.Pexato).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : '—'], ['<b>Preço de tabela</b>', '<b>' + rfM(P) + '</b>'],
-      ['Var. R$ / %', P0 ? `${rfM(P - P0)} / ${rfP(P / P0 - 1)}` : '—'], ['Receita líquida', rfM(N(r.L))], ['Resultado R$', r.G == null ? 'pendente' : rfM(N(r.G))], ['Margem s/ receita líq.', rfP(N(r.mL))], ['Margem s/ preço', rfP(N(r.mP))]]
+      ['Var. R$ / %', P0 ? `${rfM(P - P0)} / ${rfP(P / P0 - 1)}` : '—'], ['Preço líquido', rfM(N(r.L))], ['Resultado R$', r.G == null ? 'pendente' : rfM(N(r.G))], ['Margem s/ preço líquido', rfP(N(r.mL))], ['Margem s/ preço', rfP(N(r.mP))]]
       .map(([a, b]) => `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">${a}</span><span>${b}</span></div>`).join('')}</td>`;
   };
   const t = l.escolhido && l.escolhido.trib;
-  const trib = !t ? '' : `<table class="rf-mini"><tbody>${tr('<b>Tributos em 2027 (política escolhida)</b>', '')}
-    ${tr('CBS (por fora)', rfM(N(t.cbs)))}${tr('IBS (por fora)', rfM(N(t.ibs)))}
-    ${tr('vProd (ICMS e PIS/COFINS por dentro)', rfM(N(t.vProd)))}${tr('Base do ICMS', rfM(N(t.baseIcms)))}${tr('ICMS', rfM(N(t.icms)))}${tr('PIS/COFINS', rfM(N(t.pisCofins)))}
-    ${tr('<b>Preço ao cliente</b>', '<b>' + rfM(N(t.preco)) + '</b>')}${tr('Carga sobre o preço', rfP(N(t.cargaPreco)))}${tr('Custo para o lojista' + (DB.reformaCfg.creditavelCliente ? ' (IBS/CBS creditáveis)' : ''), rfM(N(t.custoLojista)))}</tbody></table>`;
+  const trib = !t ? '' : `<table class="rf-mini"><tbody>${tr('<b>2027 linha a linha (política escolhida)</b>', '')}
+    ${tr('Preço líquido', rfM(N(t.N)))}${tr('(+) ICMS embutido (base: preço líquido + CBS/IBS)', rfM(N(t.icms)))}${tr('(+) Comissão (sobre preço líquido + ICMS)', rfM(N(t.comissao)))}
+    ${tr('<b>(=) Preço de venda</b>', '<b>' + rfM(N(t.preco)) + '</b>')}${tr('(+) CBS por fora', rfM(N(t.cbs)))}${tr('(+) IBS por fora', rfM(N(t.ibs)))}
+    ${tr('(=) Total da nota', rfM(N(t.nota)))}${tr('Custo para o lojista' + (DB.reformaCfg.creditavelCliente ? ' (IBS/CBS creditáveis)' : ''), rfM(N(t.custoLojista)))}</tbody></table>`;
   const at = l.atual;
-  return `<div class="card no-print rf-memoria"><div class="hd"><div><h3>🧮 Memória de cálculo — ${rfEsc(l.skuBase)} · ${rfEsc(l.tamanho)}${l.cor.nome ? ' · ' + rfEsc(l.cor.nome) : ''}</h3><div class="desc">${rfEsc(l.modelo)} · perfil <b>${rfEsc(l.perfilNome)}</b> (premissas v${l.perfilVersao || 1}) · margem sobre ${l.base === 'L' ? 'receita líquida' : 'preço ao cliente'}</div></div><button class="btn sm" onclick="rfDet(null)">✕</button></div>
+  return `<div class="card no-print rf-memoria"><div class="hd"><div><h3>🧮 Memória de cálculo — ${rfEsc(l.skuBase)} · ${rfEsc(l.tamanho)}${l.cor.nome ? ' · ' + rfEsc(l.cor.nome) : ''}</h3><div class="desc">${rfEsc(l.modelo)} · perfil <b>${rfEsc(l.perfilNome)}</b> (premissas v${l.perfilVersao || 1}) · margem sobre ${l.base === 'L' ? 'preço líquido' : 'preço de venda'}</div></div><button class="btn sm" onclick="rfDet(null)">✕</button></div>
     <div class="bd">
       ${l.mensagens && l.mensagens.length ? `<div class="rf-msg-erro" style="margin-bottom:10px">${l.mensagens.map(rfEsc).join('<br>')}</div>` : ''}
       ${l.pendencias.length ? `<div class="rf-msg-pend" style="margin-bottom:10px">Pendente: ${rfEsc(l.pendencias.join(', '))}. Os cálculos com dados suficientes continuam disponíveis.</div>` : ''}
       <div class="grid g-3">
         <table class="rf-mini"><tbody>${tr('<b>Valores usados</b>', '')}${tr('Custo líquido atual' + orig(ci.atual), rfM(l.custoAtual))}${tr('Custo líquido futuro' + orig(ci.futuro), rfM(l.custoFuturo))}
           ${l.ipiRetirado != null ? tr('Preço atual digitado (com IPI)', rfM(l.precoInformado)) + tr('(−) IPI retirado do cálculo', rfM(l.ipiRetirado)) : ''}${tr('Preço atual' + (l.ipiRetirado != null ? ' sem IPI' : ''), rfM(l.precoAtual))}${tr('Desp. fixa atual / futura', `${l.desp.f0 == null ? 'sem informação' : rfP(l.desp.f0)} / ${l.desp.fF == null ? 'sem informação' : rfP(l.desp.fF)}`)}
-          ${tr('Desp. variável atual / futura (sobre o preço)', `${l.desp.v0 == null ? 'sem informação' : rfP(l.desp.v0)} / ${l.desp.vF == null ? 'sem informação' : rfP(l.desp.vF)}`)}${tr('Comissão (sobre o valor do produto)', rfP(l.desp.w || 0))}${tr('Margem desejada (meta)', rfP(l.meta))}</tbody></table>
+          ${tr('Desp. variável atual / futura (sobre o preço)', `${l.desp.v0 == null ? 'sem informação' : rfP(l.desp.v0)} / ${l.desp.vF == null ? 'sem informação' : rfP(l.desp.vF)}`)}${tr('Comissão (hoje sobre o preço · 2027 sobre preço líquido + ICMS)', rfP(l.desp.w || 0))}${tr('Margem desejada (meta)', rfP(l.meta))}</tbody></table>
         <div>${aliq(l.aliqAtual, '<b>Hoje (regime atual)</b>')}</div>
         <div>${aliq(l.aliqFuturo, '<b>2027 (CBS + IBS)</b>')}</div>
       </div>
-      ${l.tipo === 'em_linha' && at ? `<table class="rf-mini" style="margin-top:10px"><tbody>${tr('<b>Hoje, a partir do preço atual</b>', '')}${tr('Receita líquida (preço ÷ k)', rfM(rfN(at.L)))}${tr('Resultado unitário', at.G == null ? 'pendente' : rfM(rfN(at.G)))}${tr('Margem s/ receita líquida', rfP(rfN(at.mL)))}${tr('Margem s/ preço ao cliente', rfP(rfN(at.mP)))}</tbody></table>
+      ${l.tipo === 'em_linha' && at ? `<table class="rf-mini" style="margin-top:10px"><tbody>${tr('<b>Hoje, a partir do preço atual</b>', '')}${tr('Preço líquido (preço − ICMS − PIS/COFINS − comissão)', rfM(rfN(at.L)))}${tr('Resultado unitário', at.G == null ? 'pendente' : rfM(rfN(at.G)))}${tr('Margem s/ preço líquido', rfP(rfN(at.mL)))}${tr('Margem s/ preço ao cliente', rfP(rfN(at.mP)))}</tbody></table>
         <div class="muted" style="margin:12px 0 6px;font-size:12.5px"><b>Simulação em 2027</b> — a coluna destacada é a política aplicada a esta linha.</div>
         <table class="rf-pol"><thead><tr><th>${RF_POL.A}</th><th>${RF_POL.B}</th><th>${RF_POL.C}</th></tr></thead><tbody><tr>${pol(l.rep.A, 'A')}${pol(l.rep.B, 'B')}${pol(l.rep.C, 'C')}</tr></tbody></table>`
       : `<div class="muted" style="margin:12px 0 6px;font-size:12.5px"><b>Produto novo</b> — preço formado por custo + despesas + margem desejada.</div>
@@ -350,14 +354,14 @@ function rfTabParams() {
       <div class="row" style="gap:6px">${ed ? `<button class="btn sm primary" onclick="rfPfAplicarTudo('${pf.id}')">Aplicar a toda a tabela</button>${DB.reformaPerfis.length > 1 ? `<button class="btn sm danger" onclick="rfPfExcluir('${pf.id}')">🗑</button>` : ''}` : ''}</div></div>
       <div class="bd"><div class="grid g-3"><div class="field"><label>Nome</label><input class="inp" value="${rfEsc(pf.nome)}" ${dis} onchange="rfPfMeta('nome',this.value)"></div></div></div></div>
     <div class="grid g-2">
-      <div class="card"><div class="hd"><div><h3>Hoje (regime atual)</h3><div class="desc">De onde se parte: o preço atual é lido com estes impostos.</div></div></div>
+      <div class="card"><div class="hd"><div><h3>Hoje (regime atual)</h3><div class="desc">ICMS e PIS/COFINS sobre o preço cheio. O preço atual é lido com estes impostos.</div></div></div>
         <div class="bd">${inPct('ICMS (%)', P.icmsNominal, "rfPfParam('icmsNominal',this.value,true)")}${inPct('Redução da base do ICMS (%)', P.reducaoBaseIcms, "rfPfParam('reducaoBaseIcms',this.value,true)")}${inPct('PIS/COFINS (%)', P.pisNaoCumulativo, "rfPfParam('pisNaoCumulativo',this.value,true)")}
-          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator k (preço ÷ receita líquida)</span><b>${k(hoje)}</b></div></div></div>
-      <div class="card"><div class="hd"><div><h3>2027</h3><div class="desc">CBS e IBS por fora; PIS/COFINS extintos; ICMS como hoje.</div></div></div>
+          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator (preço de venda ÷ preço líquido, sem comissão)</span><b>${k(hoje)}</b></div></div></div>
+      <div class="card"><div class="hd"><div><h3>2027</h3><div class="desc">CBS e IBS sobre o preço líquido, por fora (na nota); ICMS embutido sobre preço líquido + CBS/IBS; PIS/COFINS extintos.</div></div></div>
         <div class="bd">${inPct('CBS (%)', a27.cbs && a27.cbs.valor, "rfPf2027('cbs',this.value)")}${inPct('IBS (%)', a27.ibs && a27.ibs.valor, "rfPf2027('ibs',this.value)")}${inPct('Redução setorial de IBS/CBS (%)', P.reducaoSetorial, "rfPfParam('reducaoSetorial',this.value,true)")}
           <div class="field"><label>IBS/CBS entram na base do ICMS?</label><select class="inp" ${dis} onchange="rfPfParam('ibsCbsNaBaseIcms',this.value==='S')"><option value="S" ${P.ibsCbsNaBaseIcms ? 'selected' : ''}>Sim</option><option value="N" ${!P.ibsCbsNaBaseIcms ? 'selected' : ''}>Não</option></select></div>
           ${f27.erros.length ? '' : `<div class="row" style="justify-content:space-between"><span class="muted">CBS / IBS efetivas (após redução)</span><span>${rfP(N(f27.cbs))} / ${rfP(N(f27.ibs))}</span></div>`}
-          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator k (preço ÷ receita líquida)</span><b>${k(f27)}</b></div></div></div>
+          <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding-top:8px"><span class="muted">Fator (preço de venda ÷ preço líquido, sem comissão)</span><b>${k(f27)}</b></div></div></div>
     </div>
     <div class="card" style="margin-top:14px"><div class="hd"><h3>Histórico de versões</h3></div><div class="bd" style="font-size:12.5px">${(pf.hist || []).slice(-8).reverse().map((x) => `<div>v${x.versao} · ${new Date(x.em).toLocaleString('pt-BR')} · ${rfEsc(x.por)} · ${rfEsc(x.o)}</div>`).join('') || '<span class="muted">Sem alterações.</span>'}</div></div>
     </div></div>`;
