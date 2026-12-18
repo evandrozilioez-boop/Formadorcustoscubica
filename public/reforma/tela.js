@@ -125,7 +125,7 @@ function rfCalc1HTML() {
   const com = (o) => N(c) > 0 ? `${rfL(`(−) Comissão ${cp} do valor do produto`, M(o.com), 'menos')}${rfL('(=) Líquido da empresa após comissão', M(o.liquido), 'tot')}` : '';
   return `<table class="rf-conta"><tbody>
     <tr class="sec"><td colspan="2">Apuração 2026</td></tr>
-    ${rfL('Preço total NF 2026', M(h.T), 'tot')}
+    ${rfL('Preço total NF 2026 = VALOR DO PRODUTO 2026', M(h.T), 'vp')}
     ${rfL(`(−) ICMS ${rfP(N(aH.t))}`, M(h.icms), 'menos')}
     ${rfL('Base PIS/COFINS (preço − ICMS)', M(h.basePis))}
     ${rfL(`(−) PIS/COFINS ${rfP(N(aH.p))} sobre a base`, M(h.pis), 'menos')}
@@ -135,7 +135,7 @@ function rfCalc1HTML() {
     ${rfL('Base CBS (receita líquida, sem ICMS e sem CBS)', M(n.receita))}
     ${rfL(`(+) CBS ${rfP(N(aF.cbs))} por fora`, M(n.cbs), 'mais')}
     ${N(aF.ibs) > 0 ? rfL(`(+) IBS ${rfP(N(aF.ibs))} por fora`, M(n.ibs), 'mais') : ''}
-    ${rfL('Preço antes da CBS (inclui ICMS) — VALOR DO PRODUTO', M(n.vp))}
+    ${rfL('VALOR DO PRODUTO 2027 (preço antes da CBS, inclui ICMS)', M(n.vp), 'vp')}
     ${rfL(`Base ICMS (${aF.naBase ? 'inclui CBS' + (N(aF.ibs) > 0 ? '/IBS' : '') : 'sem CBS/IBS'})`, M(n.baseIcms))}
     ${rfL(`(=) NOVO PREÇO TOTAL NF 2027 = (receita líquida + CBS${N(aF.ibs) > 0 ? ' + IBS' : ''}) ÷ (1 − ${rfP(N(aF.t))})`, M(n.T), 'fim')}
     ${rfL(`(−) ICMS 2027 ${rfP(N(aF.t))}`, M(n.icms), 'menos')}
@@ -159,7 +159,7 @@ function rfCalc2HTML() {
     ${lin('(=) Receita líquida — PREÇO NET', M(h.receita), M(n.receita), 'tot')}
     ${lin(`(+) PIS/COFINS ${rfP(N(aH.p))} sobre (preço − ICMS)`, M(h.pis), '—', 'mais')}
     ${lin(`(+) ICMS ${rfP(N(aF.t))} sobre o total da nota`, M(h.icms), M(n.icms), 'mais')}
-    ${lin('(=) Valor do produto (preço antes da CBS)', M(h.vp), M(n.vp), 'tot')}
+    ${lin('(=) VALOR DO PRODUTO (preço antes da CBS)', M(h.vp), M(n.vp), 'vp')}
     ${lin(`(+) CBS ${rfP(N(aF.cbs))} por fora (sobre a receita líquida)`, '—', M(n.cbs), 'mais')}
     ${N(aF.ibs) > 0 ? lin(`(+) IBS ${rfP(N(aF.ibs))} por fora`, '—', M(n.ibs), 'mais') : ''}
     ${lin('(=) PREÇO TOTAL NF', M(h.T), M(n.T), 'fim')}
@@ -280,7 +280,7 @@ function rfMemoriaHTML(l) {
   const t = l.escolhido && l.escolhido.trib;
   const trib = !t ? '' : `<table class="rf-mini"><tbody>${tr('<b>2027 linha a linha (política escolhida)</b>', '')}
     ${tr('Receita líquida (base da CBS)', rfM(N(t.R)))}${tr('(+) CBS por fora', rfM(N(t.cbs)))}${tr('(+) IBS por fora', rfM(N(t.ibs)))}
-    ${tr('Valor do produto (preço antes da CBS, inclui ICMS)', rfM(N(t.vProd)))}${tr('(+) ICMS (sobre o total da nota)', rfM(N(t.icms)))}
+    ${tr('<b>Valor do produto</b> (preço antes da CBS, inclui ICMS)', '<b>' + rfM(N(t.vProd)) + '</b>')}${tr('(+) ICMS (sobre o total da nota)', rfM(N(t.icms)))}
     ${tr('<b>(=) Preço total NF</b>', '<b>' + rfM(N(t.nota)) + '</b>')}${tr('Comissão (sobre o valor do produto)', rfM(N(t.comissao)))}${tr('Custo para o lojista' + (DB.reformaCfg.creditavelCliente ? ' (IBS/CBS creditáveis)' : ''), rfM(N(t.custoLojista)))}</tbody></table>`;
   const at = l.atual;
   return `<div class="card no-print rf-memoria"><div class="hd"><div><h3>🧮 Memória de cálculo — ${rfEsc(l.skuBase)} · ${rfEsc(l.tamanho)}${l.cor.nome ? ' · ' + rfEsc(l.cor.nome) : ''}</h3><div class="desc">${rfEsc(l.modelo)} · perfil <b>${rfEsc(l.perfilNome)}</b> (premissas v${l.perfilVersao || 1}) · margem sobre ${l.base === 'L' ? 'receita líquida' : 'valor do produto'}</div></div><button class="btn sm" onclick="rfDet(null)">✕</button></div>
