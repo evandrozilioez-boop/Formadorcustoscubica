@@ -2,12 +2,15 @@
    PRECIFICAÇÃO REFORMA — MOTOR DE CÁLCULO (hoje × 2027 com IBS/CBS)
    Puro: sem tela e sem dados. Percentuais SEMPRE em fração (0,17 = 17%).
    Aritmética decimal (decimal.js).
-     Hoje:  preço − ICMS − PIS/COFINS − comissão (todos sobre o preço cheio) = preço líquido (N)
-     2027:  CBS/IBS = N × alíquota (por fora, só no total da nota); ICMS embutido sobre (N + CBS/IBS);
-            comissão = % × (N + ICMS);  preço de venda = N + ICMS + comissão
-     k = preço de venda ÷ N  (fatorPreco).  Resultado G = N − C − f·N − v·P
-     preço por margem m:   N = C / [1 − f − v·k − m·b]   (b = 1 margem sobre N; b = k margem sobre o preço de venda)
-     a partir de preço:    N = P / k        preservar resultado:  N = (C + G) / (1 − f − v·k)
+     Hoje:  preço total NF (T); ICMS = T × t; base PIS/COFINS = T − ICMS; PIS/COFINS = base × p;
+            receita líquida (R, "preço net") = T − ICMS − PIS/COFINS      →  T = R / [(1 − t)(1 − p)]
+     2027:  base da CBS = R (sem ICMS e sem CBS); CBS/IBS = R × alíquota (por fora);
+            novo preço total NF = (R + CBS + IBS) / (1 − t)  (a base do ICMS inclui a CBS/IBS);
+            ICMS = T × t;  valor do produto (VP) = T − CBS − IBS;  R = T − ICMS − CBS − IBS
+     kT = T ÷ R (fator do preço total NF)   kV = VP ÷ R (fator do valor do produto)
+     Comissão w sobre o valor do produto (hoje VP = T). Resultado G = R − C − f·R − (v + w)·VP
+     preço por margem m:   R = C / [1 − f − (v + w)·kV − m·b]   (b = 1 margem sobre R; b = kV margem sobre o valor do produto)
+     a partir de preço:    R = T / kT        preservar resultado:  R = (C + G) / (1 − f − (v + w)·kV)
    ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('../vendor/decimal.js'));
@@ -81,97 +84,79 @@
     const r = cbs.plus(ibs);
     if (t.gte(1)) erros.push('ICMS efetivo (t) ≥ 100%: fator k impossível.');
     if (p.gte(1)) erros.push('PIS/COFINS ≥ 100%: fator k impossível.');
-    if (!soma && t.plus(p).gte(1)) erros.push('ICMS + PIS/COFINS ≥ 100%: fator k impossível.');
     if (soma && p.gt(0)) erros.push('Perfil incompatível: IBS/CBS somam ao total e há PIS/COFINS vigente — combinação não suportada pelo cálculo.');
     [['CBS', cbs], ['IBS', ibs], ['ICMS', t], ['PIS/COFINS', p]].forEach(([nm, x]) => { if (x.lt(0)) erros.push(nm + ' negativo.'); });
-    let k = null;
+    let k = null, kV = null;
     if (!erros.length) {
-      if (!soma) k = d(1).div(d(1).minus(t).minus(p));                       // hoje: ICMS e PIS/COFINS sobre o preço cheio
-      else k = d(1).plus(d(1).plus(naBase ? r : 0).times(t).div(d(1).minus(t)));   // 2027: (preço líquido + ICMS) ÷ preço líquido
+      if (!soma) { k = d(1).div(d(1).minus(t).times(d(1).minus(p))); kV = k; }       // hoje: PIS/COFINS sobre (preço − ICMS)
+      else if (naBase) { k = d(1).plus(r).div(d(1).minus(t)); kV = k.minus(r); }     // 2027: (R + CBS/IBS) ÷ (1 − t)
+      else { kV = d(1).div(d(1).minus(t)); k = kV.plus(r); }                         // CBS/IBS fora da base do ICMS
     }
-    return { ano: Number(ano), cbs, ibs, r, t, p, somaTotal: soma, naBase, k, erros, avisos, obs: linha.obs || '' };
+    return { ano: Number(ano), cbs, ibs, r, t, p, somaTotal: soma, naBase, k, kV, erros, avisos, obs: linha.obs || '' };
   }
 
   const centavos = (x) => d(x).toDecimalPlaces(2, D.ROUND_HALF_UP);
-  const wDe = (c) => (vazio(c && c.w) ? d(0) : d(c.w));   // comissão (vazia = 0)
+  const wDe = (w) => (vazio(w) ? d(0) : d(w));   // comissão (vazia = 0)
 
-  /* ---------- Fator k: preço de venda ÷ preço líquido (N), já com a comissão w ----------
-     Hoje:  preço − ICMS − PIS/COFINS − comissão (todos sobre o preço cheio) = N   →  k = 1 / (1 − t − p − w)
-     2027:  CBS/IBS = N × alíquota;  ICMS embutido sobre (N + CBS/IBS);  comissão = w × (N + ICMS);
-            preço de venda = N + ICMS + comissão  →  k = [1 + (1 + r)·t/(1 − t)] × (1 + w);  CBS/IBS por fora (total da nota). */
-  function fatorPreco(a, w) {
-    w = d(w || 0);
-    if (!a.somaTotal) return d(1).div(d(1).minus(a.t).minus(a.p).minus(w));
-    return a.k.times(d(1).plus(w));
-  }
-  function validarFator(a, w) {
-    if (a.erros && a.erros.length) return a.erros.slice();
-    if (!a.somaTotal && d(1).minus(a.t).minus(a.p).minus(d(w || 0)).lte(0)) return ['ICMS + PIS/COFINS + comissão ≥ 100%: não há preço possível.'];
-    return [];
-  }
+  // Fator do preço total NF (T ÷ receita líquida). A comissão não muda o fator: ela sai da receita líquida.
+  function fatorPreco(a) { return a.k; }
+  function validarFator(a) { return a.erros && a.erros.length ? a.erros.slice() : []; }
 
-  /* ---------- Tributos e valores a partir do preço líquido N ---------- */
-  function tributos(N, a, w, creditavelCliente) {
-    N = d(N); w = d(w || 0);
-    let cbs, ibs, icms, pis, com, P, baseIcms;
-    if (!a.somaTotal) {
-      P = N.times(fatorPreco(a, w)); icms = P.times(a.t); pis = P.times(a.p); com = P.times(w);
-      cbs = N.times(a.cbs); ibs = N.times(a.ibs); baseIcms = P;            // hoje CBS/IBS só informativos
-    } else {
-      cbs = N.times(a.cbs); ibs = N.times(a.ibs);
-      const base = N.plus(a.naBase ? cbs.plus(ibs) : 0);
-      icms = base.times(a.t).div(d(1).minus(a.t)); baseIcms = base.plus(icms);
-      pis = d(0); com = N.plus(icms).times(w); P = N.plus(icms).plus(com);
-    }
-    const nota = P.plus(a.somaTotal ? cbs.plus(ibs) : 0);
-    const tribTotal = icms.plus(pis).plus(a.somaTotal ? cbs.plus(ibs) : 0);
-    return { N, cbs, ibs, destaqueInformativo: !a.somaTotal, icms, baseIcms, pisCofins: pis, comissao: com, preco: P, vProd: P, nota, tribTotal,
-      cargaPreco: nota.gt(0) ? tribTotal.div(nota) : d(0), custoLojista: (a.somaTotal && !creditavelCliente) ? nota : P };
+  /* ---------- Tributos e valores a partir da receita líquida R ---------- */
+  function tributos(R, a, w, creditavelCliente) {
+    R = d(R); w = wDe(w);
+    const T = R.times(a.k), VP = R.times(a.kV);
+    let cbs = d(0), ibs = d(0), icms, pis = d(0), baseIcms, basePis = null;
+    if (!a.somaTotal) { icms = T.times(a.t); basePis = T.minus(icms); pis = basePis.times(a.p); baseIcms = T; }
+    else { cbs = R.times(a.cbs); ibs = R.times(a.ibs); baseIcms = a.naBase ? T : VP; icms = baseIcms.times(a.t); }
+    const com = VP.times(w);
+    const tribTotal = icms.plus(pis).plus(cbs).plus(ibs);
+    return { N: R, R, cbs, ibs, icms, baseIcms, basePis, pisCofins: pis, comissao: com, liquido: R.minus(com), preco: T, nota: T, vProd: VP, tribTotal,
+      cargaPreco: T.gt(0) ? tribTotal.div(T) : d(0), custoLojista: (a.somaTotal && creditavelCliente) ? VP : T };
   }
 
-  // Resultado e margens a partir do preço líquido N e do preço de venda P
-  function resultado(N, P, c) {
-    const out = { L: d(N), P: d(P), G: null, mL: null, mP: null, pendentes: [] };
+  // Resultado e margens a partir da receita líquida R e do preço total NF P
+  function resultado(R, P, c, a) {
+    const out = { L: d(R), P: d(P), VP: d(R).times(a.kV), G: null, mL: null, mP: null, pendentes: [] };
     if (vazio(c.C)) out.pendentes.push('custo');
     if (vazio(c.f)) out.pendentes.push('despesa fixa');
     if (vazio(c.v)) out.pendentes.push('despesa variável');
     if (out.pendentes.length) return out;
-    out.G = out.L.minus(d(c.C)).minus(d(c.f).times(out.L)).minus(d(c.v).times(out.P));
+    out.G = out.L.minus(d(c.C)).minus(d(c.f).times(out.L)).minus(d(c.v).plus(wDe(c.w)).times(out.VP));
     out.mL = out.L.gt(0) ? out.G.div(out.L) : null;
-    out.mP = out.P.gt(0) ? out.G.div(out.P) : null;
+    out.mP = out.VP.gt(0) ? out.G.div(out.VP) : null;
     return out;
   }
 
   /* ---------- Preço por margem (produto novo / preservar margem) ---------- */
   function precoPorMargem(c, a) {
-    // c = {C, f, v, w, m, base:'L'|'P'}   (margem sobre o preço líquido ou sobre o preço de venda)
-    const ev = validarFator(a, c.w); if (ev.length) return { erros: ev };
+    // c = {C, f, v, w, m, base:'L'|'P'}   (margem sobre a receita líquida ou sobre o valor do produto)
+    const ev = validarFator(a); if (ev.length) return { erros: ev };
     const falta = [];
     if (vazio(c.C)) falta.push('custo'); if (vazio(c.f)) falta.push('despesa fixa'); if (vazio(c.v)) falta.push('despesa variável'); if (vazio(c.m)) falta.push('margem');
     if (falta.length) return { erros: [], pendentes: falta };
-    const k = fatorPreco(a, c.w), b = c.base === 'L' ? d(1) : k;
-    const div = d(1).minus(d(c.f)).minus(d(c.v).times(k)).minus(d(c.m).times(b));
+    const b = c.base === 'L' ? d(1) : a.kV;
+    const div = d(1).minus(d(c.f)).minus(d(c.v).plus(wDe(c.w)).times(a.kV)).minus(d(c.m).times(b));
     if (div.lte(0)) return { erros: ['Divisor ≤ 0: margem, comissão e despesas altas demais para este cenário.'], divisor: div };
     return finalizar(d(c.C).div(div), c, a, { divisor: div });
   }
 
-  // a partir de N: preço exato, arredondado para centavos; margem recalculada sobre o preço arredondado
-  function finalizar(N, c, a, extra) {
-    const k = fatorPreco(a, c.w);
-    const Pexato = N.times(k), P = centavos(Pexato), Nr = P.div(k);
-    const res = resultado(Nr, P, c);
-    return Object.assign({ erros: [], Lexato: N, Pexato, P, L: Nr, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes,
-      trib: tributos(Nr, a, c.w, c.creditavelCliente) }, extra || {});
+  // a partir de R: preço total NF exato, arredondado para centavos; margem recalculada sobre o preço arredondado
+  function finalizar(R, c, a, extra) {
+    const Pexato = R.times(a.k), P = centavos(Pexato), Rr = P.div(a.k);
+    const res = resultado(Rr, P, c, a);
+    return Object.assign({ erros: [], Lexato: R, Pexato, P, L: Rr, VP: res.VP, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes,
+      trib: tributos(Rr, a, c.w, c.creditavelCliente) }, extra || {});
   }
 
   /* ---------- A partir de preço informado (caminho inverso) ---------- */
   function aPartirDoPreco(P, c, a) {
-    const ev = validarFator(a, c.w); if (ev.length) return { erros: ev };
+    const ev = validarFator(a); if (ev.length) return { erros: ev };
     if (vazio(P)) return { erros: [], pendentes: ['preço'] };
     const Pd = d(P); if (Pd.lt(0)) return { erros: ['Preço negativo.'] };
-    const N = Pd.div(fatorPreco(a, c.w));
-    const res = resultado(N, Pd, c);
-    return { erros: [], P: Pd, L: N, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes, trib: tributos(N, a, c.w, c.creditavelCliente) };
+    const R = Pd.div(a.k);
+    const res = resultado(R, Pd, c, a);
+    return { erros: [], P: Pd, L: R, VP: res.VP, G: res.G, mL: res.mL, mP: res.mP, pendentes: res.pendentes, trib: tributos(R, a, c.w, c.creditavelCliente) };
   }
 
   /* ---------- Reprecificação: hoje → 2027 (políticas A, B, C) ---------- */
@@ -182,10 +167,10 @@
     const cF = { C: futuro.C, f: futuro.f, v: futuro.v, w: futuro.w, creditavelCliente: opts.creditavelCliente };
     const out = { erros: [], atual: null, A: null, B: null, C: null };
     out.atual = aPartirDoPreco(atual.P, cA, aAtual);
-    const eF = validarFator(aFuturo, futuro.w); if (eF.length) out.erros.push(...eF.map((e) => 'Cenário futuro: ' + e));
+    const eF = validarFator(aFuturo); if (eF.length) out.erros.push(...eF.map((e) => 'Cenário futuro: ' + e));
     if (out.atual.erros && out.atual.erros.length) out.erros.push(...out.atual.erros.map((e) => 'Cenário atual: ' + e));
     if (out.erros.length || vazio(atual.P)) return out;
-    out.A = aPartirDoPreco(atual.P, cF, aFuturo); out.A.Pexato = d(atual.P);          // A. manter o preço
+    out.A = aPartirDoPreco(atual.P, cF, aFuturo); out.A.Pexato = d(atual.P);          // A. manter o preço total NF
     const m0 = base === 'L' ? out.atual.mL : out.atual.mP;                          // B. preservar a margem %
     if (m0 == null) out.B = { erros: [], pendentes: out.atual.pendentes.length ? out.atual.pendentes : ['margem atual'] };
     else out.B = precoPorMargem({ C: futuro.C, f: futuro.f, v: futuro.v, w: futuro.w, m: m0, base, creditavelCliente: opts.creditavelCliente }, aFuturo);
@@ -193,59 +178,63 @@
     const faltaF = []; if (vazio(futuro.C)) faltaF.push('custo futuro'); if (vazio(futuro.f)) faltaF.push('despesa fixa futura'); if (vazio(futuro.v)) faltaF.push('despesa variável futura');
     if (G0 == null || faltaF.length) out.C = { erros: [], pendentes: G0 == null ? (out.atual.pendentes.length ? out.atual.pendentes : ['resultado atual']) : faltaF };
     else {
-      const div = d(1).minus(d(futuro.f)).minus(d(futuro.v).times(fatorPreco(aFuturo, futuro.w)));
+      const div = d(1).minus(d(futuro.f)).minus(d(futuro.v).plus(wDe(futuro.w)).times(aFuturo.kV));
       if (div.lte(0)) out.C = { erros: ['Divisor ≤ 0: despesas altas demais no cenário futuro.'] };
       else out.C = finalizar(d(futuro.C).plus(G0).div(div), cF, aFuturo, { divisor: div });
     }
     return out;
   }
 
-  /* ---------- Calculadoras "linha a linha" (as linhas somam exatamente em centavos) ---------- */
-  function colunaDePreco(Nexato, a, c, custo) {
-    const k = fatorPreco(a, c), P = centavos(d(Nexato).times(k)), tr = tributos(P.div(k), a, c);
-    const out = { P, somaTotal: a.somaTotal };
+  /* ---------- Calculadoras "linha a linha" (as linhas fecham exatamente em centavos) ---------- */
+  // A partir do preço total NF (já em centavos): linhas no formato da reprecificação.
+  function colunaDoTotal(T, a, w, Rexato, custo) {
+    T = centavos(T); w = wDe(w);
+    const out = { P: T, T, somaTotal: a.somaTotal, cbs: d(0), ibs: d(0), pis: d(0), basePis: null };
     if (!a.somaTotal) {
-      out.icms = centavos(tr.icms); out.pis = centavos(tr.pisCofins); out.com = centavos(tr.comissao);
-      out.cbs = d(0); out.ibs = d(0); out.liquido = P.minus(out.icms).minus(out.pis).minus(out.com); out.nota = P;
+      out.icms = centavos(T.times(a.t)); out.basePis = T.minus(out.icms); out.pis = centavos(out.basePis.times(a.p));
+      out.receita = T.minus(out.icms).minus(out.pis); out.vp = T; out.baseIcms = T;
     } else {
-      out.cbs = centavos(tr.cbs); out.ibs = centavos(tr.ibs); out.icms = centavos(tr.icms); out.com = centavos(tr.comissao); out.pis = d(0);
-      out.liquido = P.minus(out.icms).minus(out.com); out.nota = P.plus(out.cbs).plus(out.ibs);
-      out.baseIcms = out.liquido.plus(out.cbs).plus(out.ibs);           // preço líquido + CBS/IBS (sem o ICMS)
+      const R = Rexato != null ? d(Rexato) : T.div(a.k);
+      out.cbs = centavos(R.times(a.cbs)); out.ibs = centavos(R.times(a.ibs));
+      out.vp = T.minus(out.cbs).minus(out.ibs); out.baseIcms = a.naBase ? T : out.vp;
+      out.icms = centavos(out.baseIcms.times(a.t)); out.receita = T.minus(out.icms).minus(out.cbs).minus(out.ibs);
     }
-    if (custo != null) { out.custo = d(custo); out.lucro = out.liquido.minus(d(custo)); out.margem = P.gt(0) ? out.lucro.div(P) : null; }
+    out.com = centavos(out.vp.times(w)); out.liquido = out.receita.minus(out.com); out.nota = T;
+    if (custo != null) { out.custo = d(custo); out.lucro = out.liquido.minus(d(custo)); out.margem = out.vp.gt(0) ? out.lucro.div(out.vp) : null; }
     return out;
   }
-  // Cálculo 1 — a partir do preço de venda de hoje: mantém o preço líquido da empresa.
-  function calcularDoPreco(P0, c, aHoje, a27) {
-    const erros = [].concat(validarFator(aHoje, c).map((e) => 'Hoje: ' + e), validarFator(a27, c).map((e) => '2027: ' + e));
-    if (vazio(P0) || Number(P0) <= 0) erros.push('Informe o preço de venda de hoje.');
-    if (vazio(c) || Number(c) < 0) erros.push('Informe a comissão (0 é aceito).');
+  const colunaDaReceita = (R, a, w, custo) => colunaDoTotal(centavos(d(R).times(a.k)), a, w, R, custo);
+  // Cálculo 1 — a partir do preço total NF de hoje: a empresa mantém o mesmo líquido (receita líquida − comissão).
+  function calcularDoPreco(P0, w, aHoje, a27) {
+    const erros = [].concat(validarFator(aHoje).map((e) => 'Hoje: ' + e), validarFator(a27).map((e) => '2027: ' + e));
+    if (vazio(P0) || Number(P0) <= 0) erros.push('Informe o preço total da nota de hoje.');
+    if (vazio(w) || Number(w) < 0) erros.push('Informe a comissão (0 é aceito).');
+    if (!erros.length && d(1).minus(d(w).times(a27.kV)).lte(0)) erros.push('Comissão alta demais: não há preço possível em 2027.');
+    if (!erros.length && d(w).gte(1)) erros.push('Comissão alta demais.');
     if (erros.length) return { erros: [...new Set(erros)] };
-    const hoje = colunaDePreco(d(P0).div(fatorPreco(aHoje, c)), aHoje, c);
-    let novo = colunaDePreco(hoje.liquido, a27, c);
-    // centavos: o menor preço em que a empresa recebe pelo menos o mesmo líquido de hoje
-    const k27 = fatorPreco(a27, c);
-    for (let delta = -2; delta <= 3; delta++) {
-      const cand = colunaDePreco(novo.P.plus(d(delta).div(100)).div(k27), a27, c);
-      if (cand.liquido.gte(hoje.liquido)) { if (cand.P.lt(novo.P) || novo.liquido.lt(hoje.liquido)) novo = cand; break; }
-    }
-    return { erros: [], hoje, novo, varR: novo.P.minus(hoje.P), varP: novo.P.div(hoje.P).minus(1) };
+    const hoje = colunaDoTotal(d(P0), aHoje, w);
+    const R27 = hoje.liquido.div(d(1).minus(d(w).times(a27.kV)));   // receita 2027 − comissão 2027 = líquido de hoje
+    let novo = colunaDaReceita(R27, a27, w);
+    // centavos: preço arredondado; se o arredondamento deixar o líquido abaixo do de hoje, sobe 1 centavo
+    for (let i = 0; i < 5 && novo.liquido.lt(hoje.liquido); i++) novo = colunaDoTotal(novo.T.plus(d('0.01')), a27, w);
+    return { erros: [], hoje, novo, difLiquido: novo.liquido.minus(hoje.liquido), varR: novo.T.minus(hoje.T), varP: novo.T.div(hoje.T).minus(1),
+      varVP: novo.vp.div(hoje.T).minus(1) };
   }
-  // Cálculo 2 — a partir do custo da matéria-prima: margem sobre o preço de venda e comissão.
-  function calcularDoCusto(C, m, c, aHoje, a27) {
+  // Cálculo 2 — a partir do custo da matéria-prima: margem sobre o valor do produto e comissão.
+  function calcularDoCusto(C, m, w, aHoje, a27) {
     const erros = [];
     if (vazio(C) || Number(C) <= 0) erros.push('Informe o custo da matéria-prima.');
-    if (vazio(m) || vazio(c)) erros.push('Informe a margem e a comissão (0 é aceito).');
+    if (vazio(m) || vazio(w)) erros.push('Informe a margem e a comissão (0 é aceito).');
     if (erros.length) return { erros };
     const col = (a, rot) => {
-      const ev = validarFator(a, c); if (ev.length) return { erros: ev.map((e) => rot + ': ' + e) };
-      const div = d(1).minus(d(m).times(fatorPreco(a, c)));
-      if (div.lte(0)) return { erros: [rot + ': margem alta demais (não há preço possível).'] };
-      return Object.assign({ erros: [] }, colunaDePreco(d(C).div(div), a, c, C));
+      const ev = validarFator(a); if (ev.length) return { erros: ev.map((e) => rot + ': ' + e) };
+      const div = d(1).minus(d(m).plus(d(w)).times(a.kV));
+      if (div.lte(0)) return { erros: [rot + ': margem e comissão altas demais (não há preço possível).'] };
+      return Object.assign({ erros: [] }, colunaDaReceita(d(C).div(div), a, w, C));
     };
     const hoje = col(aHoje, 'Hoje'), novo = col(a27, '2027');
     const out = { erros: [].concat(hoje.erros, novo.erros), hoje, novo };
-    if (!out.erros.length) { out.varR = novo.P.minus(hoje.P); out.varP = novo.P.div(hoje.P).minus(1); }
+    if (!out.erros.length) { out.varR = novo.T.minus(hoje.T); out.varP = novo.T.div(hoje.T).minus(1); out.varVP = novo.vp.div(hoje.T).minus(1); }
     return out;
   }
 

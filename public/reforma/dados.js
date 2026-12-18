@@ -23,7 +23,7 @@
     compraFuturo: { rotulo: 'Custo pela compra (futuro)', tipo: 'compra', vazioUsa: 'compraAtual' },
     precoAtual: { rotulo: 'Preço atual', tipo: 'moeda' },
     margem: { rotulo: 'Margem desejada', tipo: 'pct' },
-    despFixa: { rotulo: 'Desp. fixa (% preço líquido)', tipo: 'pct' },
+    despFixa: { rotulo: 'Desp. fixa (% receita líquida)', tipo: 'pct' },
     despVar: { rotulo: 'Desp. variável (% preço)', tipo: 'pct' },
     comissao: { rotulo: 'Comissão (%)', tipo: 'pct' },
     despFixaF: { rotulo: 'Desp. fixa futura', tipo: 'pct', vazioUsa: 'despFixa' },
@@ -123,7 +123,7 @@
     linha.custoAtual = cA.valor; linha.custoFuturo = cF.valor; linha.custoInfo = { atual: cA, futuro: cF };
     linha.meta = num(R('margem').valor);
     const f0 = num(R('despFixa').valor), v0 = num(R('despVar').valor), fF = num(R('despFixaF').valor), vF = num(R('despVarF').valor);
-    const w = num(R('comissao').valor);   // comissão: hoje sobre o preço; 2027 sobre preço líquido + ICMS (vazia = 0)
+    const w = num(R('comissao').valor);   // comissão sobre o valor do produto (vazia = 0)
     linha.desp = { f0, v0, fF, vF, w };
     let P0 = num(R('precoAtual').valor);
     linha.precoInformado = P0;
@@ -220,7 +220,7 @@
   const COLUNAS = [
     ['skuBase', 'SKU base', 'texto'], ['modelo', 'Modelo', 'texto'], ['tamanho', 'Tamanho', 'texto'], ['corCodigo', 'Cor (código)', 'texto'], ['corNome', 'Cor (nome)', 'texto'],
     ['skuReal', 'SKU real da variante', 'texto'], ['ativo', 'Ativa (S/N)', 'bool'], ['custoAtual', 'Custo líquido atual (R$)', 'moeda'], ['custoFuturo', 'Custo líquido futuro (R$)', 'moeda'],
-    ['precoAtual', 'Preço atual (R$)', 'moeda'], ['margem', 'Margem desejada (%)', 'pct'], ['despFixa', 'Desp. fixa (% preço líquido)', 'pct'], ['despVar', 'Desp. variável (% preço)', 'pct'],
+    ['precoAtual', 'Preço atual (R$)', 'moeda'], ['margem', 'Margem desejada (%)', 'pct'], ['despFixa', 'Desp. fixa (% receita líquida)', 'pct'], ['despVar', 'Desp. variável (% preço)', 'pct'],
     ['precoComIpi', 'Preço atual inclui IPI (S/N)', 'bool'], ['ipi', 'IPI (%)', 'pct'] ];
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   function modeloImportacao() { return [COLUNAS.map((c) => c[1]), ['00123', 'Sofá Verona', '1,80', '010', 'Cinza', '00123-180-010', 'S', '850,00', '', '1.990,00', '30', '5', '3', 'N', '']]; }
@@ -303,15 +303,15 @@
   const pct = (x) => (x == null ? '' : Math.round(x * 10000) / 100);
   const corTxt = (c) => c.nome || c.codigo;
   function aoaComercial(linhas, rotCor) {
-    return [['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Preço de venda (R$, CBS/IBS por fora)']]
+    return [['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Preço total NF 2027 (R$)']]
       .concat(linhas.filter((l) => l.ativo && l.sugerido != null && l.status !== 'erro').map((l) => [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.sugerido]));
   }
   function aoaInterno(linhas, cab, rotCor) {
     const h = ['SKU', 'SKU base', 'Modelo', 'Tamanho', rotCor || 'Cor', 'Ativa', 'Perfil fiscal', 'Versão premissas', 'Política', 'Base da margem',
-      'Custo hoje', 'Custo 2027', 'Desp. fixa %', 'Desp. variável %', 'Comissão %', 'Preço atual', 'Preço líquido hoje', 'Margem hoje %', 'Preço sugerido (2027)', 'Var. R$', 'Var. %', 'Margem 2027 %', 'Resultado 2027 R$',
+      'Custo hoje', 'Custo 2027', 'Desp. fixa %', 'Desp. variável %', 'Comissão %', 'Preço atual', 'Receita líquida hoje', 'Margem hoje %', 'Preço total NF sugerido (2027)', 'Var. R$', 'Var. %', 'Margem 2027 %', 'Resultado 2027 R$',
       'k hoje', 'k 2027', 'CBS 2027 R$', 'IBS 2027 R$', 'ICMS 2027 R$', 'Comissão 2027 R$', 'Total da nota 2027 R$', 'Status', 'Pendências', 'Mensagens'];
     const rows = linhas.map((l) => { const t = l.escolhido && l.escolhido.trib; return [l.skuReal || l.skuBase, l.skuBase, l.modelo, l.tamanho, corTxt(l.cor), l.ativo ? 'S' : 'N', l.perfilNome, l.perfilVersao,
-      ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Preço ao cliente',
+      ROT_POL[l.politica] || l.politica, l.base === 'L' ? 'Receita líquida' : 'Valor do produto',
       l.custoAtual ?? '', l.custoFuturo ?? '', pct(l.desp && l.desp.f0), pct(l.desp && l.desp.v0), pct(l.desp && l.desp.w), l.precoAtual ?? '', l.Latual == null ? '' : Math.round(l.Latual * 100) / 100,
       pct(l.margemAtual), l.sugerido ?? '', l.varR ?? '', pct(l.varP), pct(l.margemFutura), l.resultadoFuturo == null ? '' : Math.round(l.resultadoFuturo * 100) / 100,
       l.aliqAtual && l.aliqAtual.k ? M.num(l.aliqAtual.k) : '', l.aliqFuturo && l.aliqFuturo.k ? M.num(l.aliqFuturo.k) : '',
